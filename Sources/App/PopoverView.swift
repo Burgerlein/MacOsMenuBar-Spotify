@@ -39,8 +39,11 @@ struct PopoverView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            // Platz fuer Aufgabe 11 (Geraetezeile) und Aufgabe 12 (Menue ⋯, dort zieht "Beenden" ein).
+            // Platz fuer Aufgabe 12 (Menue ⋯, dort zieht "Beenden" ein).
             Divider()
+            if store.phase != .loggedOut {
+                DeviceList(store: store)
+            }
             HStack {
                 Spacer()
                 Button("Beenden") { NSApplication.shared.terminate(nil) }

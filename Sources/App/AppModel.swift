@@ -141,7 +141,11 @@ final class AppModel {
         syncContext()
         // Der Nutzer hat gerade geklickt, weil er es jetzt wissen will: nicht den Rest des
         // (womoeglich 30 s langen) Wartens abwarten. `update` allein verwirft die Wartezeit nur.
-        if open { scheduler.pollNow() }
+        if open {
+            scheduler.pollNow()
+            // Die Geraeteliste nur hier, nicht mit jedem Takt.
+            Task { @MainActor [store] in await store.loadDevices() }
+        }
     }
 
     /// Wird von `PopoverWindowReader` mit genau dem Fenster gerufen, in dem der Popover-Inhalt

@@ -25,6 +25,9 @@ final class PlayerStore {
     }
     private(set) var displayedProgressMs: Int = 0
     private(set) var lastPlayed: NowPlaying?
+    /// Die Geraete des Kontos. Wird nur beim Oeffnen des Popovers geladen (`loadDevices`),
+    /// nicht mitgepollt: Die Liste aendert sich selten, und jede Abfrage kostet Rate-Limit.
+    private(set) var devices: [Device] = []
 
     /// Warum der letzte Steuerbefehl gescheitert ist. Wird zu Beginn des naechsten
     /// Befehlsversuchs geloescht (nicht beim Abgleich, der kaeme 400 ms spaeter und
@@ -59,6 +62,9 @@ final class PlayerStore {
 
     /// Zaehlt Steueraktionen. Siehe Typkommentar.
     @ObservationIgnored private var generation = 0
+    /// Zaehlt Geraetewechsel. Eine Geraeteliste, die vor einem Wechsel angefragt wurde,
+    /// kennt ihn noch nicht und darf die optimistische Liste nicht zuruecksetzen.
+    @ObservationIgnored private var deviceEpoch = 0
     /// Fortschritt und Zeitpunkt der letzten Server- bzw. Optimismus-Messung.
     @ObservationIgnored private var anchorProgressMs = 0
     @ObservationIgnored private var anchorDate = Date.distantPast
@@ -122,6 +128,62 @@ final class PlayerStore {
             lastFetchFailed = true
             return .failed
         }
+    }
+
+    // MARK: Geraete
+
+    /// Laedt die Geraeteliste. Fehler lassen die bisherige Liste stehen. HTTP 204 meldet
+    /// `SpotifyClient` als `.nothingPlaying` (gemeinsame Fehlerabbildung); hier heisst das
+    /// schlicht "keine Geraete" und ist weder Fehler noch Aenderung der Phase.
+    func loadDevices() async {
+        let epoch = deviceEpoch
+        let loaded: [Device]
+        do {
+            loaded = try await client.devices()
+        } catch SpotifyError.nothingPlaying {
+            loaded = []
+        } catch SpotifyError.notAuthenticated {
+            setPresentation(item: nil, phase: .loggedOut)
+            controlError = nil
+            return
+        } catch SpotifyError.rateLimited(let retryAfter) {
+            onRateLimited?(retryAfter)
+            return
+        } catch {
+            return
+        }
+        guard epoch == deviceEpoch else { return }
+        let unique = Self.uniqueDevices(loaded)
+        if devices != unique { devices = unique }
+        // Ohne jedes Geraet und ohne laufende Wiedergabe ist "kein Geraet" die ehrliche Antwort.
+        // Eine laufende Wiedergabe widerlegt die Liste; dort gewinnt der naechste Abruf.
+        if unique.isEmpty, phase == .idle { setPresentation(item: nowPlaying, phase: .noDevice) }
+    }
+
+    /// Spielt auf `device` weiter. Optimistisch: Das Geraet gilt sofort als aktiv, der Abgleich
+    /// holt die Wahrheit. Ohne Spotify-ID (eingeschraenktes Geraet) wird nichts gesendet; der
+    /// Ersatzschluessel `Device.id` ist nie eine gueltige Geraete-ID.
+    func transfer(to device: Device) async {
+        guard let targetID = device.spotifyID, controlsEnabled else { return }
+        deviceEpoch &+= 1
+        devices = devices.map { Self.copy($0, isActive: $0.spotifyID == targetID) }
+        let optimistic = state.map { Self.copy($0, device: Self.copy(device, isActive: true)) }
+        await act(optimistic: optimistic) { try await self.client.transfer(toDeviceID: targetID) }
+        // Gescheitert: die optimistische Liste stimmt nicht; neu laden statt raten.
+        if controlError != nil { await loadDevices() }
+    }
+
+    /// Entfernt doppelte Schluessel (erste gewinnt). Geraete ohne Spotify-ID haben nur den Namen
+    /// als `id`; zwei gleichnamige waeren sonst doppelte `ForEach`-Schluessel. Sie sind ohnehin
+    /// nicht waehlbar und fuer den Nutzer ununterscheidbar.
+    nonisolated static func uniqueDevices(_ devices: [Device]) -> [Device] {
+        var seen = Set<String>()
+        return devices.filter { seen.insert($0.id).inserted }
+    }
+
+    nonisolated private static func copy(_ d: Device, isActive: Bool) -> Device {
+        Device(spotifyID: d.spotifyID, name: d.name, type: d.type, isActive: isActive,
+               supportsVolume: d.supportsVolume, volumePercent: d.volumePercent)
     }
 
     // MARK: Steuern
@@ -258,10 +320,11 @@ final class PlayerStore {
         isPlaying: Bool? = nil,
         progressMs: Int? = nil,
         volumePercent: Int? = nil,
+        device newDevice: Device? = nil,
         shuffle: Bool? = nil,
         repeatMode: RepeatMode? = nil
     ) -> PlaybackState {
-        var device = s.device
+        var device = newDevice ?? s.device
         if let volumePercent, let d = s.device {
             device = Device(spotifyID: d.spotifyID, name: d.name, type: d.type, isActive: d.isActive,
                             supportsVolume: d.supportsVolume, volumePercent: volumePercent)
