@@ -12,6 +12,10 @@ check-env:
 		echo "Fehler: Datei .env fehlt im Repository-Root. Vorlage: cp .env.example .env und SPOTIFY_CLIENT_ID eintragen."; \
 		exit 1; \
 	fi
+	@if [ ! -f Config/Local.xcconfig ]; then \
+		echo "Fehler: Datei Config/Local.xcconfig fehlt. Vorlage: cp Config/Local.xcconfig.example Config/Local.xcconfig und DEVELOPMENT_TEAM eintragen."; \
+		exit 1; \
+	fi
 	@if [ -z "$(SPOTIFY_CLIENT_ID)" ]; then \
 		echo "Fehler: SPOTIFY_CLIENT_ID in .env ist leer oder fehlt. Bitte die Client ID aus dem Spotify Developer Dashboard eintragen."; \
 		exit 1; \
@@ -20,7 +24,7 @@ check-env:
 install: check-env
 	xcodebuild build -project $(APP_NAME).xcodeproj -scheme $(APP_NAME) -configuration Release \
 		-destination 'platform=macOS' -derivedDataPath $(BUILD_DIR) \
-		SPOTIFY_CLIENT_ID="$(SPOTIFY_CLIENT_ID)"
+		CODE_SIGN_IDENTITY="Apple Development" SPOTIFY_CLIENT_ID="$(SPOTIFY_CLIENT_ID)"
 	-pkill -x $(APP_NAME)
 	rm -rf "/Applications/$(APP_NAME).app"
 	cp -R "$(APP_BUNDLE)" "/Applications/$(APP_NAME).app"

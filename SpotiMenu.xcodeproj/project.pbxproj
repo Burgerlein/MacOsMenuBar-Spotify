@@ -27,6 +27,7 @@
 		77F73FC07585A48E97AD6471 /* BundleConfigurationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BundleConfigurationTests.swift; sourceTree = "<group>"; };
 		9ACB93660EFE06BEC89C902B /* SpotiMenuTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SpotiMenuTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A54CF3EFE07CFB939178838E /* SpotiMenuApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotiMenuApp.swift; sourceTree = "<group>"; };
+		C529907D4CE5C5819325FFA5 /* Shared.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Shared.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -37,6 +38,14 @@
 				9ACB93660EFE06BEC89C902B /* SpotiMenuTests.xctest */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		8F8FEDD633A94DAF801CC48B /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				C529907D4CE5C5819325FFA5 /* Shared.xcconfig */,
+			);
+			path = Config;
 			sourceTree = "<group>";
 		};
 		CA7628693D666AC267C2830E /* App */ = {
@@ -53,6 +62,7 @@
 			isa = PBXGroup;
 			children = (
 				CA7628693D666AC267C2830E /* App */,
+				8F8FEDD633A94DAF801CC48B /* Config */,
 				E2F44FD323CFCAEAA8D5AD91 /* SpotiMenuTests */,
 				1F8777C01AAB3476C6B8B342 /* Products */,
 			);
@@ -115,11 +125,9 @@
 				LastUpgradeCheck = 1430;
 				TargetAttributes = {
 					68F3F9920DD6CF84072D40CB = {
-						DevelopmentTeam = NHS5TEN79J;
 						ProvisioningStyle = Automatic;
 					};
 					7467D0FCE2AC8B88E3A17803 = {
-						DevelopmentTeam = NHS5TEN79J;
 						ProvisioningStyle = Automatic;
 					};
 				};
@@ -174,6 +182,7 @@
 /* Begin XCBuildConfiguration section */
 		457D1773C4D448B3321152AA /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = C529907D4CE5C5819325FFA5 /* Shared.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -205,11 +214,8 @@
 				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
-				CODE_SIGN_IDENTITY = "Apple Development";
-				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
 				DEBUG_INFORMATION_FORMAT = dwarf;
-				DEVELOPMENT_TEAM = NHS5TEN79J;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu11;
@@ -311,6 +317,7 @@
 		};
 		F7674D3917D4651EA3252C1D /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = C529907D4CE5C5819325FFA5 /* Shared.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -342,11 +349,8 @@
 				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
-				CODE_SIGN_IDENTITY = "Apple Development";
-				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = NHS5TEN79J;
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu11;
