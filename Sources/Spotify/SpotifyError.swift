@@ -12,6 +12,9 @@ enum SpotifyError: Error, Equatable {
     /// Sekunden, falls `Retry-After` fehlt oder unlesbar ist.
     static let defaultRetryAfter: TimeInterval = 1
 
+    /// Obergrenze, damit ein absurder Header die Abfrage nicht dauerhaft stilllegt.
+    static let maxRetryAfter: TimeInterval = 3600
+
     /// `nil` bedeutet Erfolg (2xx außer 204).
     static func map(status: Int, headers: [String: String]) -> SpotifyError? {
         switch status {
@@ -27,10 +30,10 @@ enum SpotifyError: Error, Equatable {
 
     private static func retryAfter(in headers: [String: String]) -> TimeInterval {
         let value = headers.first { $0.key.lowercased() == "retry-after" }?.value
-        guard let value, let seconds = TimeInterval(value.trimmingCharacters(in: .whitespaces)), seconds >= 0 else {
+        guard let value, let seconds = TimeInterval(value.trimmingCharacters(in: .whitespaces)), seconds.isFinite, seconds >= 0 else {
             return defaultRetryAfter
         }
-        return seconds
+        return min(seconds, maxRetryAfter)
     }
 }
 

@@ -35,4 +35,34 @@ import Testing
         #expect(PlayerPhase(from: try PlaybackState(json: fixture("paused.json"))) == .paused)
         #expect(PlayerPhase(from: try PlaybackState(json: fixture("no-device.json"))) == .noDevice)
     }
+
+    @Test func retryAfterIstBegrenzt() {
+        #expect(SpotifyError.map(status: 429, headers: ["Retry-After": "inf"]) == .rateLimited(retryAfter: 1))
+        #expect(SpotifyError.map(status: 429, headers: ["Retry-After": "nan"]) == .rateLimited(retryAfter: 1))
+        #expect(SpotifyError.map(status: 429, headers: ["Retry-After": "-5"]) == .rateLimited(retryAfter: 1))
+        #expect(SpotifyError.map(status: 429, headers: ["Retry-After": "999999"]) == .rateLimited(retryAfter: SpotifyError.maxRetryAfter))
+    }
+
+    @Test func alle2xxAusser204SindErfolg() {
+        #expect(SpotifyError.map(status: 201, headers: [:]) == nil)
+        #expect(SpotifyError.map(status: 299, headers: [:]) == nil)
+    }
+
+    @Test func loggedOutIstAusPlaybackStateNieAbleitbar() throws {
+        let names = ["playing-track", "playing-episode", "playing-no-item", "paused", "no-device", "local-file"]
+        for name in names {
+            let s = try PlaybackState(json: fixture("\(name).json"))
+            #expect(PlayerPhase(from: s) != .loggedOut, "\(name)")
+        }
+    }
+
+    @Test func keinGeraetHatVorrangVorKeinItem() {
+        let s = PlaybackState(item: nil, isPlaying: false, progressMs: 0, device: nil, shuffle: false, repeatMode: .off)
+        #expect(PlayerPhase(from: s) == .noDevice)
+    }
+
+    @Test func episodeUndLokaleDateiSpielen() throws {
+        #expect(PlayerPhase(from: try PlaybackState(json: fixture("playing-episode.json"))) == .playing)
+        #expect(PlayerPhase(from: try PlaybackState(json: fixture("local-file.json"))) == .playing)
+    }
 }
