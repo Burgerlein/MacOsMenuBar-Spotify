@@ -41,6 +41,12 @@ import Testing
         #expect(SpotifyError.map(status: 429, headers: ["Retry-After": "nan"]) == .rateLimited(retryAfter: 1))
         #expect(SpotifyError.map(status: 429, headers: ["Retry-After": "-5"]) == .rateLimited(retryAfter: 1))
         #expect(SpotifyError.map(status: 429, headers: ["Retry-After": "999999"]) == .rateLimited(retryAfter: SpotifyError.maxRetryAfter))
+        #expect(SpotifyError.maxRetryAfter == 300)
+    }
+
+    @Test func retryAfterNullHatEineUntergrenze() {
+        #expect(SpotifyError.map(status: 429, headers: ["Retry-After": "0"]) == .rateLimited(retryAfter: SpotifyError.minRetryAfter))
+        #expect(SpotifyError.map(status: 429, headers: ["Retry-After": "0.2"]) == .rateLimited(retryAfter: SpotifyError.minRetryAfter))
     }
 
     @Test func alle2xxAusser204SindErfolg() {

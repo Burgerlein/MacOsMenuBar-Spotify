@@ -24,6 +24,10 @@ final class PlayerStore {
     /// klebrig, nur bei Abmeldung zurueckgesetzt.
     private(set) var controlError: ControlError?
 
+    /// Die letzte Abfrage bzw. der letzte Abgleich konnte den Server nicht erreichen.
+    /// Der `PollScheduler` fragt dann bald erneut. Ueberholte Antworten aendern nichts.
+    private(set) var lastFetchFailed = false
+
     enum ControlError: Equatable {
         case premiumRequired
         case rejected(SpotifyError)
@@ -74,6 +78,7 @@ final class PlayerStore {
             let fresh = try await client.playbackState()
             guard expected == generation else { return .superseded }
             adopt(fresh)
+            lastFetchFailed = false
             return .confirmed
         } catch SpotifyError.nothingPlaying {
             // 204: kein Fehler, sondern der Zustand "es laeuft nichts".
@@ -81,6 +86,7 @@ final class PlayerStore {
             state = nil
             phase = .idle
             displayedProgressMs = 0
+            lastFetchFailed = false
             return .confirmed
         } catch SpotifyError.notAuthenticated {
             // Einziger Fehler, der "abgemeldet" bedeutet; gilt unabhaengig von der Generation.
@@ -90,6 +96,7 @@ final class PlayerStore {
         } catch {
             // Netz, Rate-Limit, nicht lesbar ...: "wir konnten nicht fragen" heisst nicht
             // "es laeuft nichts". Letzten Zustand stehen lassen, leise weiter abfragen.
+            lastFetchFailed = true
             return .failed
         }
     }

@@ -415,6 +415,22 @@ struct PlayerStoreTests {
         #expect(h2.sleeper.callCount == 3)
     }
 
+    @Test func fehlgeschlageneAbfrageWirdFuerDenSchedulerSichtbar() async throws {
+        let h = Harness(.success(try playing()))
+        #expect(h.store.lastFetchFailed == false)
+        await h.store.refresh()
+        #expect(h.store.lastFetchFailed == false)
+
+        h.client.setNext(.failure(SpotifyError.transport("offline")))
+        await h.store.refresh()
+        #expect(h.store.lastFetchFailed)
+        #expect(h.store.phase == .playing)            // Zustand bleibt stehen
+
+        h.client.setNext(.success(try paused()))
+        await h.store.refresh()
+        #expect(h.store.lastFetchFailed == false)     // eine bestaetigte Antwort loescht den Fehler
+    }
+
     @Test func befehlsfehlerWirdGemeldetUndBeimNaechstenVersuchGeloescht() async throws {
         let h = Harness(.success(try playing()))
         await h.store.refresh()
