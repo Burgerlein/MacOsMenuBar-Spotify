@@ -7,8 +7,18 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		05C65C524FA87B6F5D60F257 /* Fixtures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8812B9260B36C68E62C43E1B /* Fixtures.swift */; };
+		380F5FE78178C90D074E1810 /* playing-track.json in Resources */ = {isa = PBXBuildFile; fileRef = A8EF3AF0AED84AAA7CB3C511 /* playing-track.json */; };
+		561CA5568AE699C30C3E969D /* playing-no-item.json in Resources */ = {isa = PBXBuildFile; fileRef = 67FA625651730BA82C36EA55 /* playing-no-item.json */; };
+		5DD18BECAEC02A6E78F69877 /* devices.json in Resources */ = {isa = PBXBuildFile; fileRef = 97CF68E660BA81C8FDEC5384 /* devices.json */; };
+		60705EBDB2740EF8DAC9ADE0 /* playing-episode.json in Resources */ = {isa = PBXBuildFile; fileRef = B69F652106F30396D237722E /* playing-episode.json */; };
+		608B1DAB60B8833FF8699CEA /* no-device.json in Resources */ = {isa = PBXBuildFile; fileRef = C6AC9BCCA69D51ED900D724D /* no-device.json */; };
+		7084E5368338E4A7611B9CE5 /* ModelsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02C19E555FBF34FA21E1825A /* ModelsTests.swift */; };
+		82E2AA65CB408DC80AD598DA /* paused.json in Resources */ = {isa = PBXBuildFile; fileRef = 7142C4DB7775B61F999887FD /* paused.json */; };
+		964F143F76D515380532AC61 /* SpotiMenuApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6BC8D7A1D36738C11945E1C /* SpotiMenuApp.swift */; };
 		9E0BBFAC9E5EAA6B9A345BC3 /* BundleConfigurationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77F73FC07585A48E97AD6471 /* BundleConfigurationTests.swift */; };
-		D687176946C1CAAF5F202CB3 /* SpotiMenuApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A54CF3EFE07CFB939178838E /* SpotiMenuApp.swift */; };
+		AC1AE8E78B9C47D724563AC7 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F17F571CA9AF84F15C954A4 /* Models.swift */; };
+		C94B78AA0DBFDD94184C6C15 /* local-file.json in Resources */ = {isa = PBXBuildFile; fileRef = 24A54856281096C3405C71A6 /* local-file.json */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -22,15 +32,34 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		02C19E555FBF34FA21E1825A /* ModelsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelsTests.swift; sourceTree = "<group>"; };
 		09E700F62B51575A332371AF /* SpotiMenu.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SpotiMenu.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		58EC67F2026AEF6F787CD884 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		24A54856281096C3405C71A6 /* local-file.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "local-file.json"; sourceTree = "<group>"; };
+		5F17F571CA9AF84F15C954A4 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		67FA625651730BA82C36EA55 /* playing-no-item.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "playing-no-item.json"; sourceTree = "<group>"; };
+		7142C4DB7775B61F999887FD /* paused.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = paused.json; sourceTree = "<group>"; };
 		77F73FC07585A48E97AD6471 /* BundleConfigurationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BundleConfigurationTests.swift; sourceTree = "<group>"; };
+		80629CE999CED53ED9241D25 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		8812B9260B36C68E62C43E1B /* Fixtures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Fixtures.swift; sourceTree = "<group>"; };
+		97CF68E660BA81C8FDEC5384 /* devices.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = devices.json; sourceTree = "<group>"; };
 		9ACB93660EFE06BEC89C902B /* SpotiMenuTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SpotiMenuTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		A54CF3EFE07CFB939178838E /* SpotiMenuApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotiMenuApp.swift; sourceTree = "<group>"; };
+		A8EF3AF0AED84AAA7CB3C511 /* playing-track.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "playing-track.json"; sourceTree = "<group>"; };
+		B69F652106F30396D237722E /* playing-episode.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "playing-episode.json"; sourceTree = "<group>"; };
 		C529907D4CE5C5819325FFA5 /* Shared.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Shared.xcconfig; sourceTree = "<group>"; };
+		C6AC9BCCA69D51ED900D724D /* no-device.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "no-device.json"; sourceTree = "<group>"; };
+		D6BC8D7A1D36738C11945E1C /* SpotiMenuApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotiMenuApp.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
+		1724CA01CA28604451ABECD0 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				80629CE999CED53ED9241D25 /* Info.plist */,
+				D6BC8D7A1D36738C11945E1C /* SpotiMenuApp.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
 		1F8777C01AAB3476C6B8B342 /* Products */ = {
 			isa = PBXGroup;
 			children = (
@@ -38,6 +67,30 @@
 				9ACB93660EFE06BEC89C902B /* SpotiMenuTests.xctest */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		2C9AB272013410732952270A /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				1724CA01CA28604451ABECD0 /* App */,
+				F5313EBE8D78F8623AB5B6F7 /* Spotify */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		8813FBEC715A8487E71299BB /* Fixtures */ = {
+			isa = PBXGroup;
+			children = (
+				97CF68E660BA81C8FDEC5384 /* devices.json */,
+				24A54856281096C3405C71A6 /* local-file.json */,
+				C6AC9BCCA69D51ED900D724D /* no-device.json */,
+				7142C4DB7775B61F999887FD /* paused.json */,
+				B69F652106F30396D237722E /* playing-episode.json */,
+				67FA625651730BA82C36EA55 /* playing-no-item.json */,
+				A8EF3AF0AED84AAA7CB3C511 /* playing-track.json */,
+			);
+			name = Fixtures;
+			path = Tests/Fixtures;
 			sourceTree = "<group>";
 		};
 		8F8FEDD633A94DAF801CC48B /* Config */ = {
@@ -48,21 +101,12 @@
 			path = Config;
 			sourceTree = "<group>";
 		};
-		CA7628693D666AC267C2830E /* App */ = {
-			isa = PBXGroup;
-			children = (
-				58EC67F2026AEF6F787CD884 /* Info.plist */,
-				A54CF3EFE07CFB939178838E /* SpotiMenuApp.swift */,
-			);
-			name = App;
-			path = Sources/App;
-			sourceTree = "<group>";
-		};
 		D96C5FF2D14AD1A70D32DA46 = {
 			isa = PBXGroup;
 			children = (
-				CA7628693D666AC267C2830E /* App */,
 				8F8FEDD633A94DAF801CC48B /* Config */,
+				8813FBEC715A8487E71299BB /* Fixtures */,
+				2C9AB272013410732952270A /* Sources */,
 				E2F44FD323CFCAEAA8D5AD91 /* SpotiMenuTests */,
 				1F8777C01AAB3476C6B8B342 /* Products */,
 			);
@@ -72,9 +116,19 @@
 			isa = PBXGroup;
 			children = (
 				77F73FC07585A48E97AD6471 /* BundleConfigurationTests.swift */,
+				8812B9260B36C68E62C43E1B /* Fixtures.swift */,
+				02C19E555FBF34FA21E1825A /* ModelsTests.swift */,
 			);
 			name = SpotiMenuTests;
 			path = Tests/SpotiMenuTests;
+			sourceTree = "<group>";
+		};
+		F5313EBE8D78F8623AB5B6F7 /* Spotify */ = {
+			isa = PBXGroup;
+			children = (
+				5F17F571CA9AF84F15C954A4 /* Models.swift */,
+			);
+			path = Spotify;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -102,6 +156,7 @@
 			buildConfigurationList = 37F5FDDAB5A7929E211903B0 /* Build configuration list for PBXNativeTarget "SpotiMenuTests" */;
 			buildPhases = (
 				EE39DDD8E7F145A15DE85ED5 /* Sources */,
+				E0F6855DD02AA97B84C4D878 /* Resources */,
 			);
 			buildRules = (
 			);
@@ -152,12 +207,30 @@
 		};
 /* End PBXProject section */
 
+/* Begin PBXResourcesBuildPhase section */
+		E0F6855DD02AA97B84C4D878 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5DD18BECAEC02A6E78F69877 /* devices.json in Resources */,
+				C94B78AA0DBFDD94184C6C15 /* local-file.json in Resources */,
+				608B1DAB60B8833FF8699CEA /* no-device.json in Resources */,
+				82E2AA65CB408DC80AD598DA /* paused.json in Resources */,
+				60705EBDB2740EF8DAC9ADE0 /* playing-episode.json in Resources */,
+				561CA5568AE699C30C3E969D /* playing-no-item.json in Resources */,
+				380F5FE78178C90D074E1810 /* playing-track.json in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
 /* Begin PBXSourcesBuildPhase section */
 		15C3C466D43ACF4DE04247AD /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				D687176946C1CAAF5F202CB3 /* SpotiMenuApp.swift in Sources */,
+				AC1AE8E78B9C47D724563AC7 /* Models.swift in Sources */,
+				964F143F76D515380532AC61 /* SpotiMenuApp.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -166,6 +239,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				9E0BBFAC9E5EAA6B9A345BC3 /* BundleConfigurationTests.swift in Sources */,
+				05C65C524FA87B6F5D60F257 /* Fixtures.swift in Sources */,
+				7084E5368338E4A7611B9CE5 /* ModelsTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

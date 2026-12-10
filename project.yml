@@ -14,7 +14,7 @@ targets:
   SpotiMenu:
     type: application
     platform: macOS
-    sources: [Sources/App]
+    sources: [Sources]
     settings:
       base:
         PRODUCT_NAME: SpotiMenu
@@ -25,7 +25,10 @@ targets:
   SpotiMenuTests:
     type: bundle.unit-test
     platform: macOS
-    sources: [Tests/SpotiMenuTests]
+    sources:
+      - Tests/SpotiMenuTests
+      - path: Tests/Fixtures
+        buildPhase: resources
     dependencies:
       - target: SpotiMenu
     settings:
