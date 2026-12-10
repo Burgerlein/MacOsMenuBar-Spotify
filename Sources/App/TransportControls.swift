@@ -37,9 +37,12 @@ struct TransportControls: View {
                 in: 0...1
             ) { editing in
                 guard !editing, let target = scrubFraction else { return }
-                scrubFraction = nil
                 let ms = PopoverView.seekTarget(fraction: target, durationMs: durationMs)
-                Task { await store.seek(toMs: ms) }
+                // Entwurf behalten, bis der optimistische Wert im Store steht (kein Zurueckspringen).
+                Task {
+                    await store.seek(toMs: ms)
+                    scrubFraction = nil
+                }
             }
             .controlSize(.small)
             .disabled(durationMs == 0)
@@ -101,8 +104,10 @@ struct TransportControls: View {
                 in: 0...100
             ) { editing in
                 guard !editing, let target = volumeDraft else { return }
-                volumeDraft = nil
-                Task { await store.setVolume(percent: Int(target.rounded())) }
+                Task {
+                    await store.setVolume(percent: Int(target.rounded()))
+                    volumeDraft = nil
+                }
             }
             .controlSize(.small)
             .disabled(!adjustable)

@@ -52,13 +52,6 @@ struct PopoverView: View {
         .padding(16)
         .frame(width: Self.width)
         .background(PopoverWindowReader { [model] in model.attachPopoverWindow($0) })
-        // Zaehlt den Fortschritt lokal hoch; die Abfrage kommt vom Scheduler.
-        .task {
-            while !Task.isCancelled {
-                store.tick(now: Date())
-                try? await Task.sleep(for: .milliseconds(500))
-            }
-        }
     }
 
     // MARK: Leerzustaende
@@ -84,7 +77,7 @@ struct PopoverView: View {
                     Text(text).font(.callout).lineLimit(1).truncationMode(.tail)
                 }
                 .buttonStyle(.link)
-                .disabled(!store.controlsEnabled || store.phase == .noDevice)
+                .disabled(!store.controlsEnabled)   // ohne Geraet: Klick scheitert sichtbar (404 -> Hinweis)
                 .help("Klicken, um fortzusetzen")
             }
             TransportControls(store: store, enabled: false)

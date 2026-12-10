@@ -74,6 +74,7 @@ final class AppModel {
     }
 
     isolated deinit {
+        tickerTask?.cancel()
         scheduler.stop()
         windowObservers.forEach { NotificationCenter.default.removeObserver($0) }
         if let diagnosticObserver { NotificationCenter.default.removeObserver(diagnosticObserver) }
@@ -88,6 +89,35 @@ final class AppModel {
         context.isPlaying = store.phase == .playing
         context.lastFetchFailed = store.lastFetchFailed
         scheduler.update(context)
+        updateTicker()
+    }
+
+    // MARK: Fortschritts-Ticker
+
+    /// Der Balken wird nur fortgeschrieben, wenn ihn jemand sieht und er sich bewegt.
+    nonisolated static func shouldTick(open: Bool, phase: PlayerPhase) -> Bool {
+        open && phase == .playing
+    }
+
+    /// Nur fuer Tests sichtbar: laeuft der Ticker gerade?
+    var tickerRunning: Bool { tickerTask != nil }
+    private var tickerTask: Task<Void, Never>?
+
+    private func updateTicker() {
+        let wanted = Self.shouldTick(open: popoverOpen, phase: store.phase)
+        if wanted, tickerTask == nil {
+            store.tick(now: Date())   // sofort richtig, nicht erst nach dem ersten Takt
+            tickerTask = Task { @MainActor [weak self] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(500))
+                    guard !Task.isCancelled, let self else { return }
+                    self.store.tick(now: Date())
+                }
+            }
+        } else if !wanted, let task = tickerTask {
+            task.cancel()
+            tickerTask = nil
+        }
     }
 
     /// `@Observable` meldet vor der Aenderung; darum erst im naechsten Durchlauf lesen.

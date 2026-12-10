@@ -164,13 +164,14 @@ private final class RecordingClient: SpotifyControlling, @unchecked Sendable {
     private let lock = NSLock()
     private var _calls: [String] = []
     private let state: PlaybackState
+    var playError: Error?
     init(_ state: PlaybackState) { self.state = state }
     var calls: [String] { lock.withLock { _calls } }
     private func rec(_ s: String) { lock.withLock { _calls.append(s) } }
 
     func playbackState() async throws -> PlaybackState { state }
     func devices() async throws -> [Device] { [] }
-    func play() async throws {}
+    func play() async throws { rec("play"); if let playError { throw playError } }
     func pause() async throws {}
     func next() async throws {}
     func previous() async throws {}
@@ -227,5 +228,19 @@ struct PlayerStoreTransportTests {
         await store.cycleRepeat()
         #expect(client.calls == ["repeat:context"])
         #expect(store.state?.repeatMode == .context)
+    }
+
+    // "Zuletzt: ..." (Klick im Leerlauf) darf nicht stumm scheitern: der Fehler landet in controlError.
+    // (Dass der Hinweis einen erfolgreichen Abgleich ueberlebt, deckt PlayerStoreTests ab:
+    // befehlsfehlerWirdGemeldetUndBeimNaechstenVersuchGeloescht und premiumRequiredIstKlebrig...)
+    @Test func fortsetzenImLeerlaufOhneGeraetMeldetDenFehler() async throws {
+        let base = try PlaybackState(json: fixture("playing-track.json"))
+        let client = RecordingClient(base)
+        client.playError = SpotifyError.noActiveDevice
+        let store = PlayerStore(client: client, sleep: { _ in try? await Task.sleep(for: .seconds(3600)) })
+        await store.togglePlayPause()    // Leerlauf: kein Zustand bekannt
+        #expect(client.calls == ["play"])
+        #expect(store.controlError == .rejected(.noActiveDevice))
+        #expect(PopoverView.controlHint(for: store.controlError) != nil)
     }
 }

@@ -164,6 +164,23 @@ struct AppModelTests {
         #expect(store.service == AppModel.productionKeychainService)
     }
 
+    // Der Fortschritts-Ticker weckt den Prozessor nur, wenn jemand den Balken sieht und er sich bewegt.
+    @Test func tickerLaeuftNurBeiOffenemPopoverUndWiedergabe() {
+        #expect(AppModel.shouldTick(open: true, phase: .playing))
+        #expect(!AppModel.shouldTick(open: false, phase: .playing))
+        for phase in [PlayerPhase.paused, .idle, .noDevice, .loggedOut] {
+            #expect(!AppModel.shouldTick(open: true, phase: phase))
+        }
+    }
+
+    @Test func tickerStehtBeiOffenemPopoverOhneWiedergabeStill() async {
+        let model = AppModel(client: FakeClient(), observer: FakeObserver(), sleep: { await RecordingSleeper().sleep($0) })
+        #expect(!model.tickerRunning)
+        model.setPopoverOpen(true)
+        #expect(!model.tickerRunning)    // Phase .idle
+        model.scheduler.stop()
+    }
+
     @Test func nurMenuBarExtraFensterGeltenAlsPopoverKandidat() {
         #expect(AppModel.looksLikePopover("SwiftUI.MenuBarExtraWindow"))
         #expect(!AppModel.looksLikePopover("NSWindow"))
