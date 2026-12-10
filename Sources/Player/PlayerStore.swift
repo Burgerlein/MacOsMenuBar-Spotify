@@ -294,6 +294,27 @@ final class PlayerStore {
         }
     }
 
+    // MARK: Abmelden
+
+    /// Vergisst alles, was zum bisherigen Konto gehoert. Haengende Abfragen, Abgleiche und
+    /// Geraeteladungen werden ueberholt, damit ihre Antwort nichts zurueckbringt.
+    /// `controlError` faellt mit: `premiumRequired` ist eine Kontoeigenschaft.
+    func reset() {
+        generation &+= 1
+        deviceEpoch &+= 1
+        reconciles.values.forEach { $0.cancel() }
+        reconciles = [:]
+        state = nil
+        setPresentation(item: nil, phase: .loggedOut)
+        lastPlayed = nil
+        devices = []
+        devicesKnownEmpty = false
+        controlError = nil
+        lastFetchFailed = false
+        displayedProgressMs = 0
+        anchorProgressMs = 0
+    }
+
     // MARK: Fortschritt
 
     /// Zaehlt den Fortschritt lokal hoch, begrenzt auf die Titellaenge.

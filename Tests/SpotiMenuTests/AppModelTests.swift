@@ -234,6 +234,35 @@ struct AppModelTests {
         model.scheduler.stop()
     }
 
+    // Abmelden: Token weg, Store zurueckgesetzt, Popover zeigt den abgemeldeten Zustand.
+    @Test func abmeldenVerwirftTokenUndSetztStoreZurueck() async throws {
+        let tokens = InMemoryStore(refreshToken: "rt")
+        let auth = AuthService(store: tokens, endpoint: FakeTokenEndpoint(), clientID: "x")
+        let client = StateClient(try PlaybackState(json: fixture("playing-track.json")))
+        let model = AppModel(client: client, observer: FakeObserver(), sleep: { await RecordingSleeper().sleep($0) }, auth: auth)
+        await eventually { model.store.phase == .playing }
+
+        await model.signOut()
+        #expect(try tokens.loadRefreshToken() == nil)
+        #expect(model.store.phase == .loggedOut)
+        #expect(model.store.lastPlayed == nil)
+        #expect(model.login.state == .idle)
+        model.scheduler.stop()
+    }
+
+    @Test func abmeldenOhneErfolgBeimLoeschenWirdSichtbar() async throws {
+        let tokens = InMemoryStore(refreshToken: "rt", clearError: TokenStoreError.keychain(-1))
+        let auth = AuthService(store: tokens, endpoint: FakeTokenEndpoint(), clientID: "x")
+        let model = AppModel(client: FakeClient(), observer: FakeObserver(), sleep: { await RecordingSleeper().sleep($0) }, auth: auth)
+        await model.signOut()
+        #expect(model.store.phase == .loggedOut)     // die Sitzung im Speicher ist trotzdem weg
+        guard case .failed(let text) = model.login.state else {
+            Issue.record("Meldung fehlt"); return
+        }
+        #expect(text.contains("Abmelden"))
+        model.scheduler.stop()
+    }
+
     @Test func nurMenuBarExtraFensterGeltenAlsPopoverKandidat() {
         #expect(AppModel.looksLikePopover("SwiftUI.MenuBarExtraWindow"))
         #expect(!AppModel.looksLikePopover("NSWindow"))

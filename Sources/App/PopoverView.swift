@@ -39,17 +39,14 @@ struct PopoverView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            // Platz fuer Aufgabe 12 (Menue ⋯, dort zieht "Beenden" ein).
             Divider()
-            if store.phase != .loggedOut {
-                DeviceList(store: store)
-            }
-            HStack {
-                Spacer()
-                Button("Beenden") { NSApplication.shared.terminate(nil) }
-                    .buttonStyle(.plain)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            HStack(alignment: .top, spacing: 8) {
+                if store.phase != .loggedOut {
+                    DeviceList(store: store)
+                } else {
+                    Spacer(minLength: 0)
+                }
+                OverflowMenu(model: model)
             }
         }
         .padding(16)

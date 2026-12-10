@@ -100,12 +100,14 @@ final class AppModel {
     }
 
     /// Nur fuer Tests sichtbar: laeuft der Ticker gerade?
-    var tickerRunning: Bool { tickerTask != nil }
+    /// Aus dem Abbruchzustand der Aufgabe abgeleitet, nicht aus dem Vorhandensein des Handles:
+    /// Das Handle bleibt nach `cancel()` stehen, damit ein vergessenes `cancel()` sichtbar bleibt.
+    var tickerRunning: Bool { tickerTask.map { !$0.isCancelled } ?? false }
     private var tickerTask: Task<Void, Never>?
 
     private func updateTicker() {
         let wanted = Self.shouldTick(open: popoverOpen, phase: store.phase)
-        if wanted, tickerTask == nil {
+        if wanted, !tickerRunning {
             store.tick(now: Date())   // sofort richtig, nicht erst nach dem ersten Takt
             tickerTask = Task { @MainActor [weak self] in
                 while !Task.isCancelled {
@@ -116,7 +118,6 @@ final class AppModel {
             }
         } else if !wanted, let task = tickerTask {
             task.cancel()
-            tickerTask = nil
         }
     }
 
@@ -131,6 +132,25 @@ final class AppModel {
                 self?.observeStore()
             }
         }
+    }
+
+    // MARK: Abmelden
+
+    /// Verwirft die Anmeldung und setzt die Anzeige zurueck. Erst das Token (damit eine neue
+    /// Abfrage nichts mehr findet), dann der Store (damit eine alte Antwort nichts zurueckbringt).
+    /// Scheitert das Loeschen im Schluesselbund, ist die Sitzung im Speicher trotzdem weg; der
+    /// Nutzer erfaehrt aber, dass beim naechsten Start die alte Anmeldung zurueckkaeme.
+    func signOut() async {
+        login.cancel()
+        var failure: String?
+        do {
+            try await auth?.logout()
+        } catch {
+            failure = "Abmelden hat die gespeicherte Anmeldung nicht entfernt (\(error.localizedDescription)). "
+                + "Beim nächsten Start wärst du wieder angemeldet."
+        }
+        store.reset()
+        if let failure { login.report(failure) }
     }
 
     // MARK: Popover

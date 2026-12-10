@@ -12,10 +12,12 @@ final class InMemoryStore: TokenStoring, @unchecked Sendable {
     private let lock = NSLock()
     private var token: String?
     private let loadError: TokenStoreError?
+    private let clearError: TokenStoreError?
 
-    init(refreshToken: String? = nil, loadError: TokenStoreError? = nil) {
+    init(refreshToken: String? = nil, loadError: TokenStoreError? = nil, clearError: TokenStoreError? = nil) {
         self.token = refreshToken
         self.loadError = loadError
+        self.clearError = clearError
     }
 
     func save(refreshToken: String) throws {
@@ -28,6 +30,7 @@ final class InMemoryStore: TokenStoring, @unchecked Sendable {
     }
 
     func clear() throws {
+        if let clearError { throw clearError }
         lock.withLock { token = nil }
     }
 }

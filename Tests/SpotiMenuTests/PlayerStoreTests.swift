@@ -486,6 +486,39 @@ struct PlayerStoreTests {
         #expect(h.store.controlsEnabled)
     }
 
+    // Abmelden: kein Zustand des alten Kontos darf bleiben, premiumRequired schon gar nicht.
+    @Test func zuruecksetzenLoeschtKontozustandInklPremiumHinweis() async throws {
+        let h = Harness(.success(try playing()))
+        await h.store.refresh()
+        h.client.failCommands(with: SpotifyError.premiumRequired)
+        await h.store.togglePlayPause()
+        #expect(h.store.controlError == .premiumRequired)
+        #expect(h.store.lastPlayed != nil)
+
+        h.store.reset()
+        #expect(h.store.phase == .loggedOut)
+        #expect(h.store.controlError == nil)
+        #expect(h.store.controlsEnabled)
+        #expect(h.store.state == nil)
+        #expect(h.store.nowPlaying == nil)
+        #expect(h.store.lastPlayed == nil)
+        #expect(h.store.devices.isEmpty)
+        #expect(h.store.displayedProgressMs == 0)
+    }
+
+    @Test func zuruecksetzenVerwirftEineLaufendeAbfrage() async throws {
+        let h = Harness(.success(try playing()))
+        let gate = Gate()
+        h.client.holdState(at: gate)
+        let poll = Task { await h.store.refresh() }
+        await eventually { gate.waiterCount == 1 }
+        h.store.reset()                    // Abmelden, waehrend die Antwort des alten Kontos unterwegs ist
+        gate.open()
+        await poll.value
+        #expect(h.store.phase == .loggedOut)
+        #expect(h.store.nowPlaying == nil)
+    }
+
     @Test func seekSetztFortschrittSofortUndBegrenzt() async throws {
         let base = try playing()
         let h = Harness(.success(base))

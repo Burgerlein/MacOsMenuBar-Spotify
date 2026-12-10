@@ -1,6 +1,7 @@
 import AppKit
 import CryptoKit
 import Foundation
+import OSLog
 
 // MARK: - PKCE
 
@@ -124,6 +125,7 @@ protocol AccessTokenProviding: Sendable {
 /// Access-Tokens. Der Rueckruf laeuft ueber einen lokalen Zuhoerer auf dem
 /// fest registrierten Port 38402.
 actor AuthService: AccessTokenProviding {
+    private static let log = Logger(subsystem: "de.brickmakers.spotimenu", category: "Auth")
     static let redirectURI = "http://127.0.0.1:38402/callback"
     static let callbackPort: UInt16 = 38402
     static let callbackPath = "/callback"
@@ -258,9 +260,13 @@ actor AuthService: AccessTokenProviding {
             )
             tokenSet = effektiv
             if let neu = antwort.refreshToken, neu != refreshToken {
-                // Scheitert das Schreiben, bleibt die laufende Sitzung gueltig;
-                // erst der naechste Programmstart merkt davon etwas.
-                try? store.save(refreshToken: neu)
+                // Scheitert das Schreiben, bleibt die laufende Sitzung gueltig; erst der naechste
+                // Programmstart zeigt die Anmeldung. Bewusst nicht im Popover gemeldet: Der Nutzer
+                // koennte nichts Sinnvolles tun (dieselbe Keychain), und die Sitzung funktioniert.
+                // Aber nicht unsichtbar: Das Protokoll (Kategorie "Auth") hat den Fehler.
+                do { try store.save(refreshToken: neu) } catch {
+                    Self.log.error("Rotiertes Refresh-Token nicht gespeichert: \(String(describing: error), privacy: .public)")
+                }
             }
             return effektiv.accessToken
         } catch let fehler as TokenEndpointError {

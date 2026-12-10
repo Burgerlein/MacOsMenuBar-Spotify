@@ -55,6 +55,12 @@ final class LoginFlow {
         task?.cancel()
     }
 
+    /// Eine Meldung ausserhalb des Anmeldens (z. B. Abmelden gescheitert) im Anmeldebild zeigen.
+    func report(_ message: String) {
+        guard state != .waiting else { return }
+        state = .failed(message)
+    }
+
     /// Wartet auf das Ende des laufenden Versuchs (fuer Tests).
     func finished() async {
         await task?.value
