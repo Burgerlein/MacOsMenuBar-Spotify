@@ -10,6 +10,8 @@ struct Track: Equatable {
     let album: String
     let durationMs: Int
     let artworkURL: URL?
+    /// Kleinste von Spotify angebotene Größe (für die Menüleiste).
+    var thumbnailURL: URL? = nil
 }
 
 struct Episode: Equatable {
@@ -19,6 +21,8 @@ struct Episode: Equatable {
     let showName: String
     let durationMs: Int
     let artworkURL: URL?
+    /// Kleinste von Spotify angebotene Größe (für die Menüleiste).
+    var thumbnailURL: URL? = nil
 }
 
 struct LocalFile: Equatable {
@@ -61,6 +65,15 @@ enum NowPlaying: Equatable {
         switch self {
         case .track(let t): t.artworkURL
         case .episode(let e): e.artworkURL
+        case .localFile: nil
+        }
+    }
+
+    /// Kleinstes Cover; fällt auf `artworkURL` zurück, falls keine Größenangaben da waren.
+    var thumbnailURL: URL? {
+        switch self {
+        case .track(let t): t.thumbnailURL ?? t.artworkURL
+        case .episode(let e): e.thumbnailURL ?? e.artworkURL
         case .localFile: nil
         }
     }
@@ -148,7 +161,10 @@ private struct PlaybackDTO: Decodable {
 /// Item, `show` statt `album`/`artists`). Darum sind alle Felder optional und die
 /// Weiche läuft über `type` / `is_local`.
 private struct ItemDTO: Decodable {
-    struct Image: Decodable { let url: String }
+    struct Image: Decodable {
+        let url: String
+        let width: Int?
+    }
     struct Artist: Decodable { let name: String }
     struct Album: Decodable {
         let name: String?
@@ -173,6 +189,11 @@ private struct ItemDTO: Decodable {
         case isLocal = "is_local"
     }
 
+    /// Nach Breite, nicht nach Reihenfolge; Bilder ohne Breite zählen als größer als alle mit.
+    private static func smallest(_ images: [Image]?) -> URL? {
+        images?.min { ($0.width ?? .max) < ($1.width ?? .max) }.flatMap { URL(string: $0.url) }
+    }
+
     var nowPlaying: NowPlaying? {
         if isLocal == true {
             return .localFile(LocalFile(
@@ -191,7 +212,8 @@ private struct ItemDTO: Decodable {
                 artist: (artists ?? []).map(\.name).joined(separator: ", "),
                 album: album?.name ?? "",
                 durationMs: durationMs,
-                artworkURL: album?.images?.first.flatMap { URL(string: $0.url) }
+                artworkURL: album?.images?.first.flatMap { URL(string: $0.url) },
+                thumbnailURL: Self.smallest(album?.images)
             ))
         case "episode":
             return .episode(Episode(
@@ -200,7 +222,8 @@ private struct ItemDTO: Decodable {
                 title: name,
                 showName: show?.name ?? "",
                 durationMs: durationMs,
-                artworkURL: images?.first.flatMap { URL(string: $0.url) }
+                artworkURL: images?.first.flatMap { URL(string: $0.url) },
+                thumbnailURL: Self.smallest(images)
             ))
         default:
             return nil

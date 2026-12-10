@@ -243,3 +243,35 @@ struct PollSchedulerTests {
         #expect(polls.n == n)
     }
 }
+
+// MARK: - Sofort fragen (Popover geoeffnet)
+
+@MainActor
+extension PollSchedulerTests {
+    @Test func pollNowFragtSofortUndBehaeltDenTakt() async {
+        let h = Harness()
+        h.scheduler.start()
+        await eventually { h.polls.n == 1 && h.sleeper.durations.count == 1 }
+        h.scheduler.pollNow()                          // mitten im Warten
+        await eventually { h.polls.n == 2 }
+        await eventually { h.sleeper.durations.count == 2 }
+        #expect(h.sleeper.durations.last == .seconds(30))
+        h.scheduler.stop()
+    }
+
+    @Test func pollNowOhneStartFragtNicht() async {
+        let h = Harness()
+        h.scheduler.pollNow()
+        await settle()
+        #expect(h.polls.n == 0)
+    }
+
+    @Test func pollNowImSystemschlafFragtNicht() async {
+        let h = Harness()
+        h.scheduler.update(.init(systemAsleep: true))
+        h.scheduler.start()
+        h.scheduler.pollNow()
+        await settle()
+        #expect(h.polls.n == 0)
+    }
+}

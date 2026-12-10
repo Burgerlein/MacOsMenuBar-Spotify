@@ -35,6 +35,10 @@ final class PlayerStore {
 
     var controlsEnabled: Bool { controlError != .premiumRequired }
 
+    /// Wird mit `retryAfter` gerufen, wenn Spotify mit 429 antwortet (Abfrage oder Befehl).
+    /// Die App leitet das an `PollScheduler.noteRateLimit` weiter; der Store kennt ihn nicht.
+    @ObservationIgnored var onRateLimited: (@MainActor (TimeInterval) -> Void)?
+
     /// Ausstehende Abgleiche je Generation; nur fuer Tests sichtbar.
     @ObservationIgnored private(set) var reconciles: [Int: Task<Void, Never>] = [:]
 
@@ -95,6 +99,7 @@ final class PlayerStore {
             lastFetchFailed = false
             return .confirmed
         } catch {
+            if case SpotifyError.rateLimited(let retryAfter) = error { onRateLimited?(retryAfter) }
             // Netz, Rate-Limit, nicht lesbar ...: "wir konnten nicht fragen" heisst nicht
             // "es laeuft nichts". Letzten Zustand stehen lassen, leise weiter abfragen.
             lastFetchFailed = true
@@ -151,6 +156,7 @@ final class PlayerStore {
         } catch is CancellationError {
             // kein Befehlsfehler
         } catch let error as SpotifyError {
+            if case .rateLimited(let retryAfter) = error { onRateLimited?(retryAfter) }
             controlError = .rejected(error)
         } catch {
             // Befehl gescheitert: Optimismus ist jetzt vermutlich falsch. Der Abgleich

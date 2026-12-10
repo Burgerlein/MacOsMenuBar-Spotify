@@ -114,4 +114,12 @@ import Testing
         #expect(d.supportsVolume == false)
         #expect(d.volumePercent == nil)
     }
+
+    @Test func waehltDieKleinsteVonSpotifyAngeboteneGroesse() throws {
+        let track = try PlaybackState(json: fixture("playing-track.json"))
+        #expect(track.item?.thumbnailURL?.absoluteString == "https://i.scdn.co/image/ab67616d00004851ebd4538e6787f7d7950d663d")
+        let episode = try PlaybackState(json: fixture("playing-episode.json"))
+        #expect(episode.item?.thumbnailURL != nil)
+        #expect(episode.item?.thumbnailURL != episode.item?.artworkURL)
+    }
 }

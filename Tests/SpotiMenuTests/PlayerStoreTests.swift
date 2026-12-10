@@ -502,4 +502,33 @@ struct PlayerStoreTests {
         await h.store.seek(toMs: -5)
         #expect(h.store.displayedProgressMs == 0)
     }
+
+    // MARK: Rate-Limit-Meldung (Verdrahtung in der App)
+
+    @Test func meldetRateLimitDerAbfrageMitRetryAfter() async throws {
+        let h = Harness(.failure(SpotifyError.rateLimited(retryAfter: 42)))
+        var gemeldet: [TimeInterval] = []
+        h.store.onRateLimited = { gemeldet.append($0) }
+        await h.store.refresh()
+        #expect(gemeldet == [42])
+        #expect(h.store.lastFetchFailed)
+    }
+
+    @Test func meldetRateLimitEinesBefehls() async throws {
+        let h = Harness(.success(try playing()))
+        await h.store.refresh()
+        h.client.failCommands(with: SpotifyError.rateLimited(retryAfter: 7))
+        var gemeldet: [TimeInterval] = []
+        h.store.onRateLimited = { gemeldet.append($0) }
+        await h.store.next()
+        #expect(gemeldet == [7])
+    }
+
+    @Test func andereFehlerMeldenKeinRateLimit() async throws {
+        let h = Harness(.failure(SpotifyError.transport("offline")))
+        var gemeldet: [TimeInterval] = []
+        h.store.onRateLimited = { gemeldet.append($0) }
+        await h.store.refresh()
+        #expect(gemeldet.isEmpty)
+    }
 }

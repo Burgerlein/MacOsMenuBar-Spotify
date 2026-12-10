@@ -129,6 +129,13 @@ final class PollScheduler {
         changed(from: old)
     }
 
+    /// Sofort fragen und danach im Takt weiter (z. B. Popover geoeffnet: der Nutzer will es jetzt
+    /// wissen). `update` allein verwirft die bereits gewartete Zeit. Im Ruhezustand: nichts.
+    func pollNow() {
+        guard running, nextSeconds() != nil else { return }
+        restart(pollNow: true)
+    }
+
     func noteRateLimit(retryAfter: TimeInterval) {
         let old = effective
         rateLimitedUntil = now().addingTimeInterval(max(SpotifyError.minRetryAfter, retryAfter))
