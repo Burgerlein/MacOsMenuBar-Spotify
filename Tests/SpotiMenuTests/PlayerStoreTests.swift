@@ -431,6 +431,18 @@ struct PlayerStoreTests {
         #expect(h.store.lastFetchFailed == false)     // eine bestaetigte Antwort loescht den Fehler
     }
 
+    @Test func abmeldungLaesstKeineFehlerfahneStehen() async throws {
+        let h = Harness(.success(try playing()))
+        await h.store.refresh()
+        h.client.setNext(.failure(SpotifyError.transport("offline")))
+        await h.store.refresh()
+        #expect(h.store.lastFetchFailed)
+        h.client.setNext(.failure(SpotifyError.notAuthenticated))
+        await h.store.refresh()
+        #expect(h.store.phase == .loggedOut)
+        #expect(h.store.lastFetchFailed == false)
+    }
+
     @Test func befehlsfehlerWirdGemeldetUndBeimNaechstenVersuchGeloescht() async throws {
         let h = Harness(.success(try playing()))
         await h.store.refresh()

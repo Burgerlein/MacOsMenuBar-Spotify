@@ -92,6 +92,7 @@ final class PlayerStore {
             // Einziger Fehler, der "abgemeldet" bedeutet; gilt unabhaengig von der Generation.
             phase = .loggedOut
             controlError = nil
+            lastFetchFailed = false
             return .confirmed
         } catch {
             // Netz, Rate-Limit, nicht lesbar ...: "wir konnten nicht fragen" heisst nicht

@@ -64,12 +64,13 @@ final class PollScheduler {
             seconds = ctx.isPlaying ? playingInterval : idleInterval
         }
 
-        // Nach einem Fehlschlag bald erneut, aber nie fuer einen unbeachteten Bildschirm.
-        if ctx.lastFetchFailed && !unwatched {
-            seconds = min(seconds, retryAfterFailureInterval)
-        }
-        if let until = ctx.backoffUntil, now < until {
+        // Waehrend eines Rate-Limit-Fensters nie schneller (Spotify hat gebeten zu warten);
+        // sonst nach einem Fehlschlag bald erneut, aber nie fuer einen unbeachteten Bildschirm.
+        let backingOff = ctx.backoffUntil.map { now < $0 } ?? false
+        if backingOff {
             seconds *= rateLimitFactor
+        } else if ctx.lastFetchFailed && !unwatched {
+            seconds = min(seconds, retryAfterFailureInterval)
         }
         return .seconds(seconds)
     }
@@ -130,7 +131,7 @@ final class PollScheduler {
 
     func noteRateLimit(retryAfter: TimeInterval) {
         let old = effective
-        rateLimitedUntil = now().addingTimeInterval(max(0, retryAfter))
+        rateLimitedUntil = now().addingTimeInterval(max(SpotifyError.minRetryAfter, retryAfter))
         changed(from: old)
     }
 
@@ -157,18 +158,27 @@ final class PollScheduler {
         restart(pollNow: old.dormant && !new.dormant)
     }
 
+    /// Naechstes Intervall in Sekunden; `nil` heisst ausgesetzt.
+    private func nextSeconds() -> TimeInterval? {
+        guard case .seconds(let s) = Self.interval(for: effective, now: now()) else { return nil }
+        return s
+    }
+
     private func restart(pollNow: Bool) {
         task?.cancel()
-        task = Task { @MainActor [self] in
+        // Nur schwach auf `self` zeigen: ein fallengelassener Scheduler hoert auf zu fragen.
+        let onPoll = self.onPoll
+        let sleep = self.sleep
+        task = Task { @MainActor [weak self] in
             var immediate = pollNow
             while !Task.isCancelled {
                 // Ausgesetzt: Schleife endet, die naechste Aenderung startet sie neu.
-                guard case .seconds(let s) = Self.interval(for: effective, now: now()) else { return }
+                guard let seconds = self?.nextSeconds() else { return }
                 if immediate {
                     await onPoll()
                     if Task.isCancelled { return }
                 }
-                await sleep(.seconds(s))
+                await sleep(.seconds(seconds))
                 immediate = true
             }
         }

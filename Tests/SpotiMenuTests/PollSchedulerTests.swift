@@ -55,6 +55,12 @@ private func eventually(_ condition: () -> Bool) async {
     Issue.record("eventually: Bedingung nie erfuellt")
 }
 
+/// Gibt der Hauptschleife reichlich Luft, damit Negativ-Zusicherungen nicht vakuum bestehen.
+@MainActor
+private func settle() async {
+    for _ in 0..<50 { await Task.yield() }
+}
+
 @MainActor
 private struct Harness {
     let polls = Counter()
@@ -113,6 +119,16 @@ struct PollSchedulerTests {
         #expect(PollScheduler.interval(for: .init(popoverOpen: true, lastFetchFailed: true), now: .now) == .seconds(2))
     }
 
+    // Ein 429 darf nie schneller machen: waehrend des Rate-Limit-Fensters keine Verkuerzung.
+    @Test func fehlschlagImRateLimitFensterVerkuerztNicht() {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        let until = now.addingTimeInterval(60)
+        #expect(PollScheduler.interval(for: .init(isPlaying: false, backoffUntil: until, lastFetchFailed: true), now: now) == .seconds(60))
+        #expect(PollScheduler.interval(for: .init(isPlaying: true, backoffUntil: until, lastFetchFailed: true), now: now) == .seconds(16))
+        // Nach dem Fenster greift die schnelle Wiederholung wieder.
+        #expect(PollScheduler.interval(for: .init(isPlaying: false, backoffUntil: until, lastFetchFailed: true), now: until) == .seconds(5))
+    }
+
     @Test func fuerUnbeachtetenBildschirmKeinSchnellerWiederholversuch() {
         #expect(PollScheduler.interval(for: .init(displayAsleep: true, lastFetchFailed: true), now: .now) == .seconds(60))
         #expect(PollScheduler.interval(for: .init(screenLocked: true, lastFetchFailed: true), now: .now) == .seconds(60))
@@ -124,11 +140,11 @@ struct PollSchedulerTests {
         let h = Harness()
         h.scheduler.update(.init(systemAsleep: true))
         h.scheduler.start()
-        await Task.yield()
+        await settle()
         #expect(h.polls.n == 0)                       // im Ruhezustand nicht fragen
         h.scheduler.update(.init(systemAsleep: false))  // Aufwachen
         await eventually { h.polls.n == 1 }            // ohne das Intervall abzuwarten
-        #expect(h.sleeper.durations.last == .seconds(30))
+        await eventually { h.sleeper.durations.last == .seconds(30) }
         h.scheduler.stop()
     }
 
@@ -153,7 +169,7 @@ struct PollSchedulerTests {
         #expect(h.scheduler.context.systemAsleep)
         let before = h.polls.n
         h.observer.send(.systemWake)                   // Display schlaeft noch, Wecken zaehlt trotzdem nicht
-        await Task.yield()
+        await settle()
         #expect(h.polls.n == before)
         h.observer.send(.displayWake)
         await eventually { h.polls.n == before + 1 }
@@ -170,6 +186,10 @@ struct PollSchedulerTests {
         await eventually { h.sleeper.durations.count == 1 }
         h.scheduler.noteRateLimit(retryAfter: 5)
         await eventually { h.sleeper.durations.last == .seconds(16) }
+        // Das Fenster endet: Uhr ueber das Ende schieben, Wartezeit freigeben -> wieder normal.
+        h.clock.advance(6)
+        h.sleeper.grant()
+        await eventually { h.sleeper.durations.last == .seconds(8) }
         h.scheduler.stop()
     }
 
@@ -191,8 +211,35 @@ struct PollSchedulerTests {
         h.scheduler.stop()
         let n = h.polls.n
         h.sleeper.grant(5)
-        for _ in 0..<50 { await Task.yield() }
+        await settle()
         #expect(h.polls.n == n)
         #expect(h.observer.stopped == 1)
+    }
+
+    @Test func noteRateLimitHatDieselbeUntergrenzeWieDasParsen() async {
+        let h = Harness()
+        h.scheduler.update(.init(isPlaying: true))
+        h.scheduler.start()
+        await eventually { h.sleeper.durations.count == 1 }
+        h.scheduler.noteRateLimit(retryAfter: 0)
+        await eventually { h.sleeper.durations.last == .seconds(16) }   // Fenster von mindestens 1 s
+        h.scheduler.stop()
+    }
+
+    @Test func fallengelassenerSchedulerFragtNichtWeiter() async {
+        let polls = Counter()
+        let sleeper = FakeSleeper()
+        weak var weakScheduler: PollScheduler?
+        do {
+            let s = PollScheduler(onPoll: { polls.n += 1 }, observer: FakeObserver(), sleep: { await sleeper.sleep($0) })
+            weakScheduler = s
+            s.start()
+            await eventually { sleeper.durations.count == 1 }
+        }
+        await eventually { weakScheduler == nil }
+        let n = polls.n
+        sleeper.grant(5)
+        await settle()
+        #expect(polls.n == n)
     }
 }
