@@ -15,24 +15,28 @@ Diese Entscheidung trägt das ganze Design: Die Web API sieht und steuert das
 das, was auf diesem Mac läuft. Genau das war der ausschlaggebende Punkt in der
 Vorbesprechung.
 
-### Warum (meine Annahme, nicht Tims Aussage)
+### Warum
 
-Der ausdrückliche Zweck wurde in der Vorbesprechung nicht ausformuliert; die
-Frage wurde gestellt und blieb offen. Aus den getroffenen Entscheidungen —
-geräteübergreifende API statt lokalem AppleScript, Gerätezeile im Popover —
-lese ich ab: **Der Mac soll die Fernbedienung für Musik sein, die anderswo
-spielt, ohne dass dafür das Spotify-Fenster nach vorne muss.**
+Tims Worte: *„meist auf meinem Handy, deswegen wäre cool wenn ich oben sehe."*
 
-Das Dokument ist auf dieser Annahme gebaut. Konkret hängt daran, dass die
-Gerätezeile ein vollwertiges Bedienelement ist und die Abfrage eng getaktet
-bleibt.
+Die Musik läuft überwiegend auf dem Handy, während am Mac gearbeitet wird. Der
+Mac zeigt davon heute nichts. **Der Kern des Vorhabens ist also die Anzeige:
+in der Menüleiste sehen, was gerade auf einem anderen Gerät spielt.** Die
+Steuerung ist willkommene Zugabe, nicht der Auslöser.
 
-**Woran man merken würde, dass die Annahme falsch war:** Läuft die Musik in
-der Praxis fast immer auf diesem Mac, wird die Gerätezeile zur Zierde, die
-enge Abfrage zur unnötigen Last — und die verworfene AppleScript-Variante wäre
-rückblickend die bessere Wahl gewesen (sofort, ohne Login, ohne Abhängigkeit
-von Spotifys Development Mode). In dem Fall ist der Umbau überschaubar, aber
-er ist ein Umbau.
+Daraus folgt dreierlei:
+
+1. **Die lokale AppleScript-Variante scheidet endgültig aus.** Sie kann genau
+   den Fall nicht, um den es geht.
+2. **Die Leisten-Anzeige ist das wichtigste Bauteil.** Ist sie träge, falsch
+   oder unruhig, ist das Produkt kaputt — unabhängig davon, wie gut die
+   Steuerung funktioniert.
+3. **Bei einem Teilausfall des Spikes** (Lesen geht, Steuern gibt `403`)
+   bliebe eine reine Anzeige-App vermutlich trotzdem wertvoll. Die
+   Entscheidung fällt dennoch Tim (siehe Spike).
+
+Die Gerätezeile im Popover beantwortet damit eine echte Frage — „läuft das
+gerade auf dem Handy oder auf den Kopfhörern?“ — und ist keine Zierde.
 
 ## Ziele
 
