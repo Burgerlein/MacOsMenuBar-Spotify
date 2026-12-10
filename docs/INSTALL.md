@@ -127,7 +127,7 @@ Ein anderer Prozess hält den Port. `lsof -nP -iTCP:38402` zeigt welcher. Beende
 Die App meldet das inzwischen selbst. Notfalls im Popover auf **Abbrechen** und erneut versuchen.
 
 **„Premium erforderlich."**
-Die Steuerung über die Web API setzt Premium voraus. Die Anzeige funktioniert weiter, die Knöpfe bleiben ausgegraut.
+Die Wiedergabesteuerung (Play/Pause, Titelwechsel, Lautstärke, Gerätewechsel) über die Web API setzt Premium voraus; ohne bleiben diese Knöpfe ausgegraut. Die Anzeige funktioniert weiter, und das Herz (Speichern unter „Lieblingssongs“) braucht kein Premium.
 
 **„Kein Gerät erreichbar."**
 Spotify kennt gerade kein aktives Gerät. Auf irgendeinem Gerät kurz etwas abspielen, dann erscheint es in der Geräteliste.

@@ -1,6 +1,5 @@
 .superpowers/
 .env
-spike/.tokens.json
 build/
 *.xcuserdata/
 xcuserdata/
