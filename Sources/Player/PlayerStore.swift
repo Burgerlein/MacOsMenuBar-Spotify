@@ -18,6 +18,19 @@ final class PlayerStore {
     private(set) var displayedProgressMs: Int = 0
     private(set) var lastPlayed: NowPlaying?
 
+    /// Warum der letzte Steuerbefehl gescheitert ist. Wird zu Beginn des naechsten
+    /// Befehlsversuchs geloescht (nicht beim Abgleich, der kaeme 400 ms spaeter und
+    /// wischte den Hinweis sofort weg). `.premiumRequired` ist eine Kontoeigenschaft:
+    /// klebrig, nur bei Abmeldung zurueckgesetzt.
+    private(set) var controlError: ControlError?
+
+    enum ControlError: Equatable {
+        case premiumRequired
+        case rejected(SpotifyError)
+    }
+
+    var controlsEnabled: Bool { controlError != .premiumRequired }
+
     /// Ausstehende Abgleiche je Generation; nur fuer Tests sichtbar.
     @ObservationIgnored private(set) var reconciles: [Int: Task<Void, Never>] = [:]
 
@@ -25,6 +38,8 @@ final class PlayerStore {
     @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored private let sleep: @Sendable (Duration) async -> Void
     @ObservationIgnored private let reconcileDelay: Duration
+    /// Versuche je Abgleich, falls der Server nicht erreichbar ist.
+    @ObservationIgnored private let reconcileAttempts = 3
 
     /// Zaehlt Steueraktionen. Siehe Typkommentar.
     @ObservationIgnored private var generation = 0
@@ -49,26 +64,33 @@ final class PlayerStore {
     /// Fragt den Server. Eine Antwort, die eine zwischenzeitliche Steueraktion
     /// ueberholt hat, wird verworfen.
     func refresh() async {
-        await fetch(expecting: generation)
+        _ = await fetch(expecting: generation)
     }
 
-    private func fetch(expecting expected: Int) async {
+    private enum FetchOutcome { case confirmed, superseded, failed }
+
+    private func fetch(expecting expected: Int) async -> FetchOutcome {
         do {
             let fresh = try await client.playbackState()
-            guard expected == generation else { return }
+            guard expected == generation else { return .superseded }
             adopt(fresh)
+            return .confirmed
         } catch SpotifyError.nothingPlaying {
             // 204: kein Fehler, sondern der Zustand "es laeuft nichts".
-            guard expected == generation else { return }
+            guard expected == generation else { return .superseded }
             state = nil
             phase = .idle
             displayedProgressMs = 0
+            return .confirmed
         } catch SpotifyError.notAuthenticated {
             // Einziger Fehler, der "abgemeldet" bedeutet; gilt unabhaengig von der Generation.
             phase = .loggedOut
+            controlError = nil
+            return .confirmed
         } catch {
             // Netz, Rate-Limit, nicht lesbar ...: "wir konnten nicht fragen" heisst nicht
             // "es laeuft nichts". Letzten Zustand stehen lassen, leise weiter abfragen.
+            return .failed
         }
     }
 
@@ -77,24 +99,25 @@ final class PlayerStore {
     func togglePlayPause() async {
         switch (phase, state) {
         case (.playing, let s?):
-            await act(optimistic: Self.copy(s, isPlaying: false)) { try await self.client.pause() }
+            await act(optimistic: Self.copy(s, isPlaying: false, progressMs: displayedProgressMs)) { try await self.client.pause() }
         case (.paused, let s?):
-            await act(optimistic: Self.copy(s, isPlaying: true)) { try await self.client.play() }
+            await act(optimistic: Self.copy(s, isPlaying: true, progressMs: displayedProgressMs)) { try await self.client.play() }
         default:
             // Ohne bekannten Titel nichts erfinden; der Abgleich zeigt, was passiert ist.
             await act(optimistic: nil) { try await self.client.play() }
         }
     }
 
-    /// Der naechste bzw. vorherige Titel ist lokal unbekannt. Optimistisch ist nur,
-    /// was sicher stimmt: Wiedergabe laeuft, Fortschritt beginnt bei 0. Der Titel
-    /// selbst kommt mit dem Abgleich.
+    /// Der naechste bzw. vorherige Titel ist lokal unbekannt. Optimistisch ist nur
+    /// der Fortschritt (beginnt bei 0); der Wiedergabezustand bleibt, wie er war
+    /// (auf einem pausierten Geraet bleibt es nach dem Titelsprung pausiert).
+    /// Der Titel selbst kommt mit dem Abgleich.
     func next() async {
-        await act(optimistic: state.map { Self.copy($0, isPlaying: true, progressMs: 0) }) { try await self.client.next() }
+        await act(optimistic: state.map { Self.copy($0, progressMs: 0) }) { try await self.client.next() }
     }
 
     func previous() async {
-        await act(optimistic: state.map { Self.copy($0, isPlaying: true, progressMs: 0) }) { try await self.client.previous() }
+        await act(optimistic: state.map { Self.copy($0, progressMs: 0) }) { try await self.client.previous() }
     }
 
     func seek(toMs target: Int) async {
@@ -103,6 +126,9 @@ final class PlayerStore {
     }
 
     private func act(optimistic: PlaybackState?, command: () async throws -> Void) async {
+        // Bekanntermassen aussichtslos: kein Flackern durch Optimismus und Abgleich.
+        if controlError == .premiumRequired { return }
+        controlError = nil
         generation &+= 1
         let mine = generation
         if let optimistic { adopt(optimistic) }
@@ -110,7 +136,14 @@ final class PlayerStore {
             try await command()
         } catch SpotifyError.notAuthenticated {
             phase = .loggedOut
+            controlError = nil
             return
+        } catch SpotifyError.premiumRequired {
+            controlError = .premiumRequired
+        } catch is CancellationError {
+            // kein Befehlsfehler
+        } catch let error as SpotifyError {
+            controlError = .rejected(error)
         } catch {
             // Befehl gescheitert: Optimismus ist jetzt vermutlich falsch. Der Abgleich
             // unten holt die Wahrheit, statt die Annahme stehen zu lassen.
@@ -121,11 +154,16 @@ final class PlayerStore {
     private func scheduleReconcile(generation mine: Int) {
         let delay = reconcileDelay
         let sleep = self.sleep
+        let attempts = reconcileAttempts
         reconciles[mine] = Task { [weak self] in
-            await sleep(delay)
-            guard let self else { return }
-            await self.fetch(expecting: mine)
-            self.reconciles[mine] = nil
+            // Mehrere Versuche: Ein Netzfehler darf unbestaetigten Optimismus nicht stehen lassen.
+            for _ in 0..<attempts {
+                await sleep(delay)
+                // Ueberholt: gar nicht erst die API rufen.
+                guard let self, self.generation == mine else { break }
+                if await self.fetch(expecting: mine) != .failed { break }
+            }
+            self?.reconciles[mine] = nil
         }
     }
 

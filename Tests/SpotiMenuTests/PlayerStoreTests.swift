@@ -48,7 +48,14 @@ private final class FakeSleeper: @unchecked Sendable {
         await gate.wait()
     }
 
-    func release(_ index: Int) { lock.withLock { gates[index] }.open() }
+    func release(_ index: Int) {
+        let gate = lock.withLock { gates.indices.contains(index) ? gates[index] : nil }
+        guard let gate else {
+            Issue.record("FakeSleeper.release(\(index)): es gibt nur \(callCount) Aufrufe")
+            return
+        }
+        gate.open()
+    }
 }
 
 private final class FakeClock: @unchecked Sendable {
@@ -116,6 +123,7 @@ private func eventually(_ condition: () -> Bool) async {
         if condition() { return }
         await Task.yield()
     }
+    Issue.record("eventually: Bedingung nie erfuellt")
 }
 
 private func playing() throws -> PlaybackState { try PlaybackState(json: fixture("playing-track.json")) }
@@ -333,6 +341,121 @@ struct PlayerStoreTests {
         await h.store.togglePlayPause()
         #expect(h.client.calls.contains("play"))
         #expect(h.store.phase == .idle)               // nichts erfunden, bis der Server antwortet
+    }
+
+    @Test func fortschrittSpringtBeimPausierenNichtZurueck() async throws {
+        let h = Harness(.success(try playing()))
+        await h.store.refresh()
+        h.clock.advance(15)
+        h.store.tick(now: h.clock.now)
+        let shown = h.store.displayedProgressMs
+        #expect(shown > 24_455)
+
+        await h.store.togglePlayPause()
+        #expect(h.store.phase == .paused)
+        #expect(h.store.displayedProgressMs == shown)   // nicht auf den alten Abrufstand zurueck
+
+        h.clock.advance(5)
+        await h.store.togglePlayPause()                 // Fortsetzen: gleiche Anforderung
+        #expect(h.store.displayedProgressMs == shown)
+    }
+
+    @Test func nextBehaeltPausierteWiedergabe() async throws {
+        let h = Harness(.success(try paused()))
+        await h.store.refresh()
+        await h.store.next()
+        #expect(h.store.phase == .paused)
+        #expect(h.store.displayedProgressMs == 0)
+    }
+
+    @Test func fehlgeschlagenerAbgleichWirdWiederholt() async throws {
+        let h = Harness(.success(try playing()))
+        await h.store.refresh()
+        await h.store.next()                            // optimistisch: Fortschritt 0
+        await eventually { h.sleeper.callCount == 1 }
+        let reconcile = try #require(h.store.reconciles[1])
+
+        h.client.setNext(.failure(SpotifyError.transport("offline")))
+        h.sleeper.release(0)
+        await eventually { h.sleeper.callCount == 2 }   // zweiter Versuch ist eingeplant
+        #expect(h.store.displayedProgressMs == 0)       // noch unbestaetigt
+
+        let truth = try playing()
+        h.client.setNext(.success(truth))
+        h.sleeper.release(1)
+        await reconcile.value
+        #expect(h.store.displayedProgressMs == truth.progressMs)
+    }
+
+    @Test func abgleichIstBegrenztUndUeberholteRufenNichtDieAPI() async throws {
+        let h = Harness(.success(try playing()))
+        await h.store.refresh()
+        await h.store.next()
+        await h.store.next()
+        await eventually { h.sleeper.callCount == 2 }
+        let first = try #require(h.store.reconciles[1])
+        let statesBefore = h.client.calls.filter { $0 == "state" }.count
+        h.sleeper.release(0)
+        await first.value
+        #expect(h.client.calls.filter { $0 == "state" }.count == statesBefore)   // ueberholt: kein Abruf
+
+        // Dauerhafter Netzfehler: genau drei Versuche, dann Schluss.
+        let h2 = Harness(.success(try playing()))
+        await h2.store.refresh()
+        await h2.store.next()
+        await eventually { h2.sleeper.callCount == 1 }
+        let r = try #require(h2.store.reconciles[1])
+        h2.client.setNext(.failure(SpotifyError.transport("offline")))
+        h2.sleeper.release(0)
+        await eventually { h2.sleeper.callCount == 2 }
+        h2.sleeper.release(1)
+        await eventually { h2.sleeper.callCount == 3 }
+        h2.sleeper.release(2)
+        await r.value
+        #expect(h2.sleeper.callCount == 3)
+    }
+
+    @Test func befehlsfehlerWirdGemeldetUndBeimNaechstenVersuchGeloescht() async throws {
+        let h = Harness(.success(try playing()))
+        await h.store.refresh()
+        #expect(h.store.controlError == nil)
+
+        h.client.failCommands(with: SpotifyError.noActiveDevice)
+        await h.store.togglePlayPause()
+        #expect(h.store.controlError == .rejected(.noActiveDevice))
+        #expect(h.store.controlsEnabled)
+
+        await eventually { h.sleeper.callCount == 1 }
+        let reconcile = try #require(h.store.reconciles[1])
+        h.sleeper.release(0)
+        await reconcile.value
+        #expect(h.store.controlError == .rejected(.noActiveDevice))   // Abgleich wischt nichts weg
+
+        h.client.failCommands(with: nil)
+        await h.store.togglePlayPause()
+        #expect(h.store.controlError == nil)
+    }
+
+    @Test func premiumRequiredIstKlebrigSperrtBefehleUndFaelltBeiAbmeldung() async throws {
+        let h = Harness(.success(try playing()))
+        await h.store.refresh()
+        h.client.failCommands(with: SpotifyError.premiumRequired)
+
+        await h.store.togglePlayPause()
+        #expect(h.store.controlError == .premiumRequired)
+        #expect(!h.store.controlsEnabled)
+
+        let before = h.client.calls
+        let phase = h.store.phase
+        await h.store.next()                           // frueh zurueck: kein Befehl, kein Optimismus
+        #expect(h.client.calls == before)
+        #expect(h.store.phase == phase)
+        #expect(h.store.controlError == .premiumRequired)
+
+        h.client.setNext(.failure(SpotifyError.notAuthenticated))
+        await h.store.refresh()
+        #expect(h.store.controlError == nil)
+        #expect(h.store.controlsEnabled)
     }
 
     @Test func seekSetztFortschrittSofortUndBegrenzt() async throws {
