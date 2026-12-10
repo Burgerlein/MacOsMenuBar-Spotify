@@ -1,0 +1,44 @@
+name: SpotiMenu
+options:
+  deploymentTarget:
+    macOS: "14.0"
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MACOSX_DEPLOYMENT_TARGET: "14.0"
+    CODE_SIGN_STYLE: Automatic
+    CODE_SIGN_IDENTITY: "Apple Development"
+    DEVELOPMENT_TEAM: NHS5TEN79J
+    SPOTIFY_CLIENT_ID: ""
+targets:
+  SpotiMenu:
+    type: application
+    platform: macOS
+    sources: [Sources/App]
+    settings:
+      base:
+        PRODUCT_NAME: SpotiMenu
+        PRODUCT_BUNDLE_IDENTIFIER: de.brickmakers.spotimenu
+        INFOPLIST_FILE: Sources/App/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        ENABLE_HARDENED_RUNTIME: YES
+  SpotiMenuTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [Tests/SpotiMenuTests]
+    dependencies:
+      - target: SpotiMenu
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: de.brickmakers.spotimenu.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/SpotiMenu.app/Contents/MacOS/SpotiMenu"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+schemes:
+  SpotiMenu:
+    build:
+      targets:
+        SpotiMenu: all
+        SpotiMenuTests: [test]
+    test:
+      targets: [SpotiMenuTests]
