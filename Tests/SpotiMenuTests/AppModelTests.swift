@@ -1,0 +1,141 @@
+import Testing
+import Foundation
+@testable import SpotiMenu
+
+// MARK: - Testhilfen
+
+private final class FakeClient: SpotifyControlling, @unchecked Sendable {
+    private let lock = NSLock()
+    private var _polls = 0
+    private let error: Error?
+    init(error: Error? = SpotifyError.nothingPlaying) { self.error = error }
+
+    var polls: Int { lock.withLock { _polls } }
+
+    func playbackState() async throws -> PlaybackState {
+        lock.withLock { _polls += 1 }
+        if let error { throw error }
+        throw SpotifyError.nothingPlaying
+    }
+    func devices() async throws -> [Device] { [] }
+    func play() async throws {}
+    func pause() async throws {}
+    func next() async throws {}
+    func previous() async throws {}
+    func seek(toMs: Int) async throws {}
+    func setVolume(percent: Int) async throws {}
+    func setShuffle(_ on: Bool) async throws {}
+    func setRepeat(_ mode: RepeatMode) async throws {}
+    func transfer(toDeviceID: String) async throws {}
+    func save(uri: String) async throws {}
+    func unsave(uri: String) async throws {}
+    func isSaved(uri: String) async throws -> Bool { false }
+}
+
+@MainActor
+private final class FakeObserver: SystemStateObserving {
+    var handler: (@MainActor (SystemSignal) -> Void)?
+    func start(_ handler: @escaping @MainActor (SystemSignal) -> Void) { self.handler = handler }
+    func stop() { handler = nil }
+    func send(_ s: SystemSignal) { handler?(s) }
+}
+
+/// Haelt jeden Schlaf fest, bis er abgebrochen wird, und merkt sich die Dauern.
+private final class RecordingSleeper: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _durations: [Duration] = []
+    var durations: [Duration] { lock.withLock { _durations } }
+    func sleep(_ d: Duration) async {
+        lock.withLock { _durations.append(d) }
+        while !Task.isCancelled { await Task.yield() }
+    }
+}
+
+@MainActor
+private func eventually(_ condition: () -> Bool) async {
+    for _ in 0..<10_000 {
+        if condition() { return }
+        await Task.yield()
+    }
+    Issue.record("eventually: Bedingung nie erfuellt")
+}
+
+@MainActor
+private func settle() async {
+    for _ in 0..<50 { await Task.yield() }
+}
+
+// MARK: - Tests
+
+@MainActor
+struct AppModelTests {
+    // Verdrahtung 3: update ersetzt den ganzen Kontext, die Systemfelder muessen ueberleben.
+    @Test func schlafzustandUeberlebtSyncContext() async {
+        let observer = FakeObserver()
+        let client = FakeClient()
+        let model = AppModel(client: client, observer: observer, sleep: { await RecordingSleeper().sleep($0) })
+        observer.send(.systemSleep)
+        observer.send(.displaySleep)
+        observer.send(.screenLocked)
+        model.syncContext()
+        #expect(model.scheduler.context.systemAsleep)
+        #expect(model.scheduler.context.displayAsleep)
+        #expect(model.scheduler.context.screenLocked)
+        model.setPopoverOpen(true)                      // schreibt ebenfalls ueber syncContext
+        #expect(model.scheduler.context.systemAsleep)
+        #expect(model.scheduler.context.popoverOpen)
+        model.scheduler.stop()
+    }
+
+    // Verdrahtung 4: Oeffnen loest sofort einen Abruf aus, auch mitten im Warten.
+    @Test func oeffnenLoestSofortEinenAbrufAus() async {
+        let client = FakeClient()
+        let sleeper = RecordingSleeper()
+        let model = AppModel(client: client, observer: FakeObserver(), sleep: { await sleeper.sleep($0) })
+        await eventually { client.polls == 1 && sleeper.durations.count == 1 }   // Start-Abruf, wartet nun
+        model.setPopoverOpen(true)
+        await eventually { client.polls == 2 }
+        await eventually { sleeper.durations.last == .seconds(2) }               // Popover-Takt
+        model.setPopoverOpen(true)                                               // kein Zustandswechsel
+        await settle()
+        #expect(client.polls == 2)
+        model.scheduler.stop()
+    }
+
+    // Verdrahtung 1/3: der Takt folgt dem Store (spielt nichts -> 30 s).
+    @Test func startetUndFolgtDemStore() async {
+        let client = FakeClient()
+        let sleeper = RecordingSleeper()
+        let model = AppModel(client: client, observer: FakeObserver(), sleep: { await sleeper.sleep($0) })
+        await eventually { client.polls == 1 && sleeper.durations.last == .seconds(30) }
+        #expect(model.store.phase == .idle)
+        model.scheduler.stop()
+    }
+
+    // Verdrahtung 5: ein 429 erreicht noteRateLimit (Fenster verdoppelt den Takt: 30 -> 60 s).
+    @Test func drosselungErreichtDenScheduler() async {
+        let client = FakeClient(error: SpotifyError.rateLimited(retryAfter: 120))
+        let sleeper = RecordingSleeper()
+        let model = AppModel(client: client, observer: FakeObserver(), sleep: { await sleeper.sleep($0) })
+        await eventually { sleeper.durations.last == .seconds(60) }
+        #expect(model.store.lastFetchFailed)
+        model.scheduler.stop()
+    }
+
+    // Anti-Zyklus: ein fallengelassenes Modell hoert auf zu fragen.
+    @Test func fallengelassenesModellFragtNichtMehr() async {
+        let client = FakeClient()
+        var model: AppModel? = AppModel(client: client, observer: FakeObserver(), sleep: { await RecordingSleeper().sleep($0) })
+        weak var weakModel = model
+        weak var weakStore = model?.store
+        weak var weakScheduler = model?.scheduler
+        await eventually { client.polls == 1 }
+        model = nil
+        await eventually { weakModel == nil && weakStore == nil && weakScheduler == nil }
+    }
+
+    @Test func nurMenuBarExtraFensterGeltenAlsPopoverKandidat() {
+        #expect(AppModel.looksLikePopover("SwiftUI.MenuBarExtraWindow"))
+        #expect(!AppModel.looksLikePopover("NSWindow"))
+    }
+}

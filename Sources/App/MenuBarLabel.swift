@@ -55,20 +55,22 @@ struct MenuBarLabelView: View {
     let store: PlayerStore
     let cache: ArtworkCache
 
-    @State private var cover: NSImage?
+    /// Das geladene Cover samt seiner URL: Es wird nur gezeigt, wenn die URL zur aktuellen passt,
+    /// damit nie der neue Titel neben dem alten Cover steht.
+    @State private var loaded: (url: URL, image: NSImage)?
 
     var body: some View {
-        let presentation = MenuBarLabel.presentation(for: store.phase, item: store.state?.item)
+        let presentation = MenuBarLabel.presentation(for: store.phase, item: store.nowPlaying)
         switch presentation {
-        case .artwork(let url, let title, let dimmed):
+        case .artwork(let url, _, let dimmed):
             HStack(spacing: 4) {
-                Image(nsImage: Self.coverImage(cover, dimmed: dimmed))
-                Text(title).lineLimit(1).fixedSize()
+                Image(nsImage: Self.coverImage(loaded.flatMap { $0.url == url ? $0.image : nil }, dimmed: dimmed))
+                // Die Breite kommt ausschliesslich aus `titleForWidth`.
+                Text(presentation.titleForWidth ?? "").lineLimit(1).fixedSize()
             }
             .task(id: url) {
-                cover = nil
-                guard let url else { return }
-                cover = await cache.image(for: url)
+                guard let url, let image = await cache.image(for: url) else { return }
+                loaded = (url, image)
             }
         case .symbol(let opacity):
             Image(nsImage: Self.symbolImage(opacity: opacity))

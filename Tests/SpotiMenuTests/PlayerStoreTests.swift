@@ -524,6 +524,41 @@ struct PlayerStoreTests {
         #expect(gemeldet == [7])
     }
 
+    // Beim Oeffnen des Popovers bricht der Scheduler einen laufenden Abruf ab; das ist kein
+    // Netzfehler und darf keine Fehlerfahne samt schneller Wiederholung ausloesen.
+    @Test func abbruchEinerAbfrageIstKeinFehlschlag() async throws {
+        let h = Harness(.failure(CancellationError()))
+        await h.store.refresh()
+        #expect(!h.store.lastFetchFailed)
+    }
+
+    @Test func abgebrochenerAbrufMitUebersetztemFehlerIstKeinFehlschlag() async throws {
+        let h = Harness(.success(try playing()))
+        await h.store.refresh()
+        let gate = Gate()
+        h.client.holdState(at: gate)
+        h.client.setNext(.failure(SpotifyError.transport("cancelled")))   // wie URLError.cancelled nach dem Client
+        let abruf = Task { await h.store.refresh() }
+        await eventually { gate.waiterCount == 1 }
+        abruf.cancel()
+        gate.open()
+        await abruf.value
+        #expect(!h.store.lastFetchFailed)
+        #expect(h.store.phase == .playing)
+    }
+
+    @Test func gleichwertigeAntwortAendertDasAktuelleStueckNicht() async throws {
+        let h = Harness(.success(try playing()))
+        await h.store.refresh()
+        let first = h.store.nowPlaying
+        #expect(first != nil)
+        await h.store.refresh()
+        #expect(h.store.nowPlaying == first)
+        h.client.setNext(.failure(SpotifyError.nothingPlaying))
+        await h.store.refresh()
+        #expect(h.store.nowPlaying == nil)
+    }
+
     @Test func andereFehlerMeldenKeinRateLimit() async throws {
         let h = Harness(.failure(SpotifyError.transport("offline")))
         var gemeldet: [TimeInterval] = []

@@ -99,6 +99,17 @@ struct MenuBarLabelTests {
         #expect(MenuBarLabel.presentation(for: .loggedOut, item: nil).titleForWidth == nil)
     }
 
+    // Die Ansicht rendert `titleForWidth`; Cover-URL und Abdunkeln duerfen sie nie beruehren.
+    @Test func urlUndAbdunkelnAendernDieBreiteNicht() {
+        let a = MenuBarPresentation.artwork(coverURL, title: "Lied", dimmed: false)
+        let b = MenuBarPresentation.artwork(bigURL, title: "Lied", dimmed: true)
+        let c = MenuBarPresentation.artwork(nil, title: "Lied", dimmed: true)
+        #expect(a != b)
+        #expect(a.titleForWidth == "Lied")
+        #expect(a.titleForWidth == b.titleForWidth)
+        #expect(a.titleForWidth == c.titleForWidth)
+    }
+
     @Test func zweiTitelErgebenZweiBreiten() {
         let other: NowPlaying = .localFile(LocalFile(title: "Anderes", artist: nil, durationMs: 1))
         #expect(MenuBarLabel.presentation(for: .playing, item: song).titleForWidth

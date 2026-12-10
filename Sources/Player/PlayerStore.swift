@@ -15,6 +15,14 @@ import Observation
 final class PlayerStore {
     private(set) var state: PlaybackState?
     private(set) var phase: PlayerPhase = .idle
+    /// Das aktuelle Stueck, getrennt von `state`: Die Leiste liest nur dies, damit nicht jede
+    /// gleichwertige Abfrageantwort (`state` wird bei jedem Poll ersetzt) sie neu aufbaut.
+    /// Wird nur bei echter Aenderung geschrieben.
+    private(set) var nowPlaying: NowPlaying?
+    private func setPresentation(item: NowPlaying?, phase newPhase: PlayerPhase) {
+        if nowPlaying != item { nowPlaying = item }
+        if phase != newPhase { phase = newPhase }
+    }
     private(set) var displayedProgressMs: Int = 0
     private(set) var lastPlayed: NowPlaying?
 
@@ -88,7 +96,7 @@ final class PlayerStore {
             // 204: kein Fehler, sondern der Zustand "es laeuft nichts".
             guard expected == generation else { return .superseded }
             state = nil
-            phase = .idle
+            setPresentation(item: nil, phase: .idle)
             displayedProgressMs = 0
             lastFetchFailed = false
             return .confirmed
@@ -99,7 +107,16 @@ final class PlayerStore {
             lastFetchFailed = false
             return .confirmed
         } catch {
-            if case SpotifyError.rateLimited(let retryAfter) = error { onRateLimited?(retryAfter) }
+            // Ein 429 ist ein echter Fehlschlag, auch wenn die Meldung den Scheduler neu startet
+            // und damit diese Aufgabe abbricht.
+            if case SpotifyError.rateLimited(let retryAfter) = error {
+                lastFetchFailed = true
+                onRateLimited?(retryAfter)
+                return .failed
+            }
+            // Abgebrochen (z. B. weil der Scheduler neu gestartet hat): kein Netzfehler, also
+            // keine Fehlerfahne und keine schnelle Wiederholung. Der Neustart fragt ohnehin neu.
+            if error is CancellationError || Task.isCancelled { return .superseded }
             // Netz, Rate-Limit, nicht lesbar ...: "wir konnten nicht fragen" heisst nicht
             // "es laeuft nichts". Letzten Zustand stehen lassen, leise weiter abfragen.
             lastFetchFailed = true
@@ -195,7 +212,7 @@ final class PlayerStore {
 
     private func adopt(_ s: PlaybackState) {
         state = s
-        phase = PlayerPhase(from: s)
+        setPresentation(item: s.item, phase: PlayerPhase(from: s))
         if let item = s.item { lastPlayed = item }
         anchorProgressMs = Self.clamp(s.progressMs, to: s.item?.durationMs)
         anchorDate = now()
