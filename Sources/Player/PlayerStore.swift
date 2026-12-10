@@ -102,7 +102,7 @@ final class PlayerStore {
             return .confirmed
         } catch SpotifyError.notAuthenticated {
             // Einziger Fehler, der "abgemeldet" bedeutet; gilt unabhaengig von der Generation.
-            phase = .loggedOut
+            setPresentation(item: nil, phase: .loggedOut)
             controlError = nil
             lastFetchFailed = false
             return .confirmed
@@ -165,7 +165,7 @@ final class PlayerStore {
         do {
             try await command()
         } catch SpotifyError.notAuthenticated {
-            phase = .loggedOut
+            setPresentation(item: nil, phase: .loggedOut)
             controlError = nil
             return
         } catch SpotifyError.premiumRequired {

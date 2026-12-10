@@ -47,7 +47,8 @@ private final class RecordingSleeper: @unchecked Sendable {
     var durations: [Duration] { lock.withLock { _durations } }
     func sleep(_ d: Duration) async {
         lock.withLock { _durations.append(d) }
-        while !Task.isCancelled { await Task.yield() }
+        // Haengt, ohne zu drehen; Abbruch (stop oder Ende des Tests) weckt es.
+        try? await Task.sleep(for: .seconds(3600))
     }
 }
 
@@ -132,6 +133,17 @@ struct AppModelTests {
         await eventually { client.polls == 1 }
         model = nil
         await eventually { weakModel == nil && weakStore == nil && weakScheduler == nil }
+    }
+
+    // Der Testhost darf nie den Schluesselbund-Dienst der installierten App benutzen.
+    @Test func testhostNutztNieDenEchtenSchluesselbundDienst() {
+        let imTest = AppModel.keychainService(environment: ["XCTestConfigurationFilePath": "/tmp/x.xctestconfiguration"])
+        #expect(imTest == AppModel.testHostKeychainService)
+        #expect(imTest != AppModel.productionKeychainService)
+        #expect(AppModel.keychainService(environment: [:]) == AppModel.productionKeychainService)
+        #expect(AppModel.productionKeychainService == "de.brickmakers.spotimenu")
+        // Genau diese Umgebung ist hier aktiv: der Produktionspfad waehlt den Testdienst.
+        #expect(AppModel.keychainService(environment: ProcessInfo.processInfo.environment) == AppModel.testHostKeychainService)
     }
 
     @Test func nurMenuBarExtraFensterGeltenAlsPopoverKandidat() {

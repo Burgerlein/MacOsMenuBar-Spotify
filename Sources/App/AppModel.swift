@@ -24,8 +24,18 @@ final class AppModel {
     private static let log = Logger(subsystem: "de.brickmakers.spotimenu", category: "Popover")
 
     /// Produktion: echte Anmeldung und echter Client.
-    static func production() -> AppModel {
-        AppModel(client: SpotifyClient(auth: AuthService()))
+    static func production(environment: [String: String] = ProcessInfo.processInfo.environment) -> AppModel {
+        let store = KeychainTokenStore(service: keychainService(environment: environment))
+        return AppModel(client: SpotifyClient(auth: AuthService(store: store)))
+    }
+
+    nonisolated static let productionKeychainService = "de.brickmakers.spotimenu"
+    nonisolated static let testHostKeychainService = "de.brickmakers.spotimenu.testhost"
+
+    /// Der Testhost ist die App selbst. Er darf nie in die echten Zugangsdaten des Nutzers
+    /// greifen (Token erneuern, Refresh-Token ueberschreiben, ihn abmelden): eigener Dienstname.
+    nonisolated static func keychainService(environment: [String: String]) -> String {
+        environment["XCTestConfigurationFilePath"] == nil ? productionKeychainService : testHostKeychainService
     }
 
     init(
