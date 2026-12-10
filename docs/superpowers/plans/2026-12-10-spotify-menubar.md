@@ -173,7 +173,18 @@ Erwartet: PASS
 ```
 
 - [ ] **Schritt 2: Tests laufen lassen** — Erwartet: FAIL, Typen fehlen.
-- [ ] **Schritt 3: `Models.swift` implementieren.** Die Weiche zwischen `track` und `episode` läuft über das Feld `currently_playing_type` beziehungsweise `item.type`; eine lokale Datei erkennt man an `item.is_local == true`.
+- [ ] **Schritt 3: `Models.swift` implementieren.** Die Weiche zwischen `track` und `episode` läuft über `item.type` (`currently_playing_type` stimmt damit überein); eine lokale Datei erkennt man an `item.is_local == true`.
+
+  **Im Spike gegen echte Daten bestätigt — hier weichen die beiden Formen ab:**
+
+  | | Track | Episode |
+  |---|---|---|
+  | Cover | `item.album.images` | **`item.images`** (kein `album`!) |
+  | Zeile 2 | `item.artists[0].name` | `item.show.name` |
+  | Zeile 3 | `item.album.name` | leer |
+  | `album` / `artists` | vorhanden | **fehlen ganz** |
+
+  Ein gemeinsamer Dekodierpfad, der blind `item.album.images` liest, stürzt bei Episoden ab oder liefert kein Cover. Deshalb der Aufzählungstyp mit getrennter Dekodierung je Fall.
 - [ ] **Schritt 4: Tests laufen lassen** — Erwartet: PASS
 - [ ] **Schritt 5: Commit**
 
