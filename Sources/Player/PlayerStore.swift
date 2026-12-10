@@ -155,6 +155,34 @@ final class PlayerStore {
         await act(optimistic: state.map { Self.copy($0, progressMs: clamped) }) { try await self.client.seek(toMs: clamped) }
     }
 
+    /// Lautstaerke 0...100. Geraete ohne Regelung (`supportsVolume == false`) bekommen nichts gesendet.
+    func setVolume(percent: Int) async {
+        guard let s = state, let device = s.device, device.supportsVolume else { return }
+        let clamped = max(0, min(percent, 100))
+        await act(optimistic: Self.copy(s, volumePercent: clamped)) { try await self.client.setVolume(percent: clamped) }
+    }
+
+    func toggleShuffle() async {
+        guard let s = state else { return }
+        let target = !s.shuffle
+        await act(optimistic: Self.copy(s, shuffle: target)) { try await self.client.setShuffle(target) }
+    }
+
+    func cycleRepeat() async {
+        guard let s = state else { return }
+        let target = Self.nextRepeatMode(after: s.repeatMode)
+        await act(optimistic: Self.copy(s, repeatMode: target)) { try await self.client.setRepeat(target) }
+    }
+
+    /// Aus -> alle (Kontext) -> Titel -> aus, wie in Spotify.
+    nonisolated static func nextRepeatMode(after mode: RepeatMode) -> RepeatMode {
+        switch mode {
+        case .off: .context
+        case .context: .track
+        case .track: .off
+        }
+    }
+
     private func act(optimistic: PlaybackState?, command: () async throws -> Void) async {
         // Bekanntermassen aussichtslos: kein Flackern durch Optimismus und Abgleich.
         if controlError == .premiumRequired { return }
@@ -225,14 +253,26 @@ final class PlayerStore {
         return min(nonNegative, duration)
     }
 
-    private static func copy(_ s: PlaybackState, isPlaying: Bool? = nil, progressMs: Int? = nil) -> PlaybackState {
-        PlaybackState(
+    private static func copy(
+        _ s: PlaybackState,
+        isPlaying: Bool? = nil,
+        progressMs: Int? = nil,
+        volumePercent: Int? = nil,
+        shuffle: Bool? = nil,
+        repeatMode: RepeatMode? = nil
+    ) -> PlaybackState {
+        var device = s.device
+        if let volumePercent, let d = s.device {
+            device = Device(spotifyID: d.spotifyID, name: d.name, type: d.type, isActive: d.isActive,
+                            supportsVolume: d.supportsVolume, volumePercent: volumePercent)
+        }
+        return PlaybackState(
             item: s.item,
             isPlaying: isPlaying ?? s.isPlaying,
             progressMs: progressMs ?? s.progressMs,
-            device: s.device,
-            shuffle: s.shuffle,
-            repeatMode: s.repeatMode
+            device: device,
+            shuffle: shuffle ?? s.shuffle,
+            repeatMode: repeatMode ?? s.repeatMode
         )
     }
 }

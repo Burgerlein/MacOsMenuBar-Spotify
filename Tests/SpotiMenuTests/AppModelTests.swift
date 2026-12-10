@@ -146,6 +146,24 @@ struct AppModelTests {
         #expect(AppModel.keychainService(environment: ProcessInfo.processInfo.environment) == AppModel.testHostKeychainService)
     }
 
+    // Pinnt den Produktionspfad selbst: `production()` muss den Testdienst in den Schluesselbund-
+    // Speicher legen, den die Anmeldung wirklich benutzt. Wuerde jemand dort `KeychainTokenStore()`
+    // schreiben, bliebe die reine Funktion oben gruen, und der Testhost griffe auf echte Zugangsdaten zu.
+    @Test func produktionsmodellBenutztImTesthostDenTestSchluesselbund() throws {
+        let model = AppModel.production()
+        defer { model.scheduler.stop() }
+        let auth = try #require(model.auth)
+        let store = try #require(auth.store as? KeychainTokenStore)
+        #expect(store.service == AppModel.testHostKeychainService)
+        #expect(store.service != AppModel.productionKeychainService)
+    }
+
+    // Derselbe Aufbau mit der Umgebung der installierten App (ohne den Schluesselbund anzufassen).
+    @Test func produktionsAufbauWaehltInDerInstalliertenAppDenEchtenDienst() throws {
+        let store = try #require(AppModel.makeAuth(environment: [:]).store as? KeychainTokenStore)
+        #expect(store.service == AppModel.productionKeychainService)
+    }
+
     @Test func nurMenuBarExtraFensterGeltenAlsPopoverKandidat() {
         #expect(AppModel.looksLikePopover("SwiftUI.MenuBarExtraWindow"))
         #expect(!AppModel.looksLikePopover("NSWindow"))

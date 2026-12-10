@@ -323,6 +323,16 @@ struct CallbackPortTests {
         await a.stopCallbackListener()
     }
 
+    /// Oeffnet sich der Browser nicht, wartet niemand 180 s: `login()` scheitert sofort
+    /// und gibt den Port wieder frei.
+    @Test func loginScheitertSofortWennDerBrowserNichtOeffnet() async throws {
+        try await portVorbereiten()
+        let a = AuthService(store: InMemoryStore(), endpoint: FakeTokenEndpoint(), clientID: "id",
+                            openURL: { _ in false })
+        await #expect(throws: AuthError.browserOpenFailed) { try await a.login() }
+        try await portVorbereiten()   // Port ist wieder frei
+    }
+
     /// Ganzer Weg: echter HTTP-Aufruf auf den Rueckruf-Port, Antwortseite und
     /// ausgelesene Parameter.
     @Test func zuhoererNimmtDenRueckrufEntgegen() async throws {

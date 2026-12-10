@@ -15,7 +15,7 @@ enum TokenStoreError: Error, Equatable {
 }
 
 struct KeychainTokenStore: TokenStoring {
-    private let service: String
+    let service: String
     private let account = "spotify-refresh-token"
 
     init(service: String = "de.brickmakers.spotimenu") {

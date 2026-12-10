@@ -69,6 +69,8 @@ enum AuthError: Error, Equatable {
     case listenerFailed(String)
     /// Innerhalb des Zeitfensters kam kein Rueckruf.
     case loginTimedOut
+    /// Der Standardbrowser liess sich nicht oeffnen (`NSWorkspace.open` meldete `false`).
+    case browserOpenFailed
 
     var message: String {
         switch self {
@@ -89,6 +91,8 @@ enum AuthError: Error, Equatable {
             return "Die Anmeldung konnte lokal nichts empfangen: \(grund)"
         case .loginTimedOut:
             return "Keine Antwort von Spotify innerhalb von drei Minuten. Bitte erneut anmelden."
+        case .browserOpenFailed:
+            return "Der Browser konnte nicht geöffnet werden. Bitte einen Standardbrowser einrichten und erneut anmelden."
         }
     }
 }
@@ -130,7 +134,9 @@ actor AuthService: AccessTokenProviding {
     /// So lange wird auf den Rueckruf aus dem Browser gewartet.
     static let loginTimeout: Duration = .seconds(180)
 
-    private let store: TokenStoring
+    /// Offen lesbar (Sendable, unveraenderlich): Tests pruefen damit, welcher Schluesselbund-Dienst
+    /// im Produktionsaufbau wirklich benutzt wird.
+    nonisolated let store: TokenStoring
     private let endpoint: TokenEndpoint
     private let clientID: String
     private var tokenSet: TokenSet?
@@ -138,13 +144,17 @@ actor AuthService: AccessTokenProviding {
     private var refreshInFlight: Task<String, Error>?
     /// Zaehlt Abmeldungen. Siehe `logout()`.
     private var generation = 0
+    /// Oeffnet die Anmelde-URL im Browser; `false` heisst: nicht geoeffnet.
+    private let openURL: @Sendable (URL) async -> Bool
 
     init(
         store: TokenStoring = KeychainTokenStore(),
         endpoint: TokenEndpoint? = nil,
         clientID: String = AuthService.bundleClientID(),
-        current: TokenSet? = nil
+        current: TokenSet? = nil,
+        openURL: @escaping @Sendable (URL) async -> Bool = { url in await MainActor.run { NSWorkspace.shared.open(url) } }
     ) {
+        self.openURL = openURL
         self.store = store
         self.clientID = clientID
         self.endpoint = endpoint ?? SpotifyTokenEndpoint(clientID: clientID, redirectURI: AuthService.redirectURI)
@@ -303,7 +313,11 @@ actor AuthService: AccessTokenProviding {
         // auf http://127.0.0.1 koennte die Sitzung ohnehin nicht abfangen, dafuer
         // braucht eine reine Menueleisten-App ein Fenster als Praesentationsanker,
         // das sie nicht hat. Der Nutzer bleibt im Browser angemeldet.
-        await MainActor.run { _ = NSWorkspace.shared.open(url) }
+        // Ergebnis pruefen: sonst starrt der Nutzer die vollen 180 s auf ein Fenster, das nie kommt.
+        guard await openURL(url) else {
+            await stopCallbackListener()
+            throw AuthError.browserOpenFailed
+        }
 
         do {
             let items = try await Self.awaitCallback(listener)

@@ -7,13 +7,7 @@ struct SpotiMenuApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            // Platzhalter bis Aufgabe 10 (Popover-Inhalt).
-            VStack(spacing: 8) {
-                Text("SpotiMenu")
-                Button("Beenden") { NSApplication.shared.terminate(nil) }
-            }
-            .padding()
-            .background(PopoverWindowReader { [model] in model.attachPopoverWindow($0) })
+            PopoverView(model: model)
         } label: {
             MenuBarLabelView(store: model.store, cache: model.artwork)
         }

@@ -12,6 +12,10 @@ final class AppModel {
     let store: PlayerStore
     let scheduler: PollScheduler
     let artwork: ArtworkCache
+    /// Die Anmeldung der Produktion (in Tests mit Fake-Client `nil`).
+    let auth: AuthService?
+    /// Der Anmeldeablauf, an den der Anmelden-Knopf im Popover gebunden ist.
+    let login: LoginFlow
 
     private(set) var popoverOpen = false
     /// Ob je das Fenster des Popovers gemeldet wurde. Bleibt es `false`, obwohl der Nutzer
@@ -25,8 +29,13 @@ final class AppModel {
 
     /// Produktion: echte Anmeldung und echter Client.
     static func production(environment: [String: String] = ProcessInfo.processInfo.environment) -> AppModel {
-        let store = KeychainTokenStore(service: keychainService(environment: environment))
-        return AppModel(client: SpotifyClient(auth: AuthService(store: store)))
+        let auth = makeAuth(environment: environment)
+        return AppModel(client: SpotifyClient(auth: auth), auth: auth)
+    }
+
+    /// Der einzige Ort, der den Schluesselbund-Speicher der Anmeldung baut (Test pinnt ihn).
+    static func makeAuth(environment: [String: String]) -> AuthService {
+        AuthService(store: KeychainTokenStore(service: keychainService(environment: environment)))
     }
 
     nonisolated static let productionKeychainService = "de.brickmakers.spotimenu"
@@ -42,7 +51,8 @@ final class AppModel {
         client: any SpotifyControlling,
         observer: any SystemStateObserving = SystemNotificationObserver(),
         artwork: ArtworkCache = ArtworkCache(),
-        sleep: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) }
+        sleep: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) },
+        auth: AuthService? = nil
     ) {
         let store = PlayerStore(client: client)
         let scheduler = PollScheduler(onPoll: { [weak store] in await store?.refresh() }, observer: observer, sleep: sleep)
@@ -50,6 +60,12 @@ final class AppModel {
         self.store = store
         self.scheduler = scheduler
         self.artwork = artwork
+        self.auth = auth
+        // Nach erfolgreicher Anmeldung sofort fragen, statt auf den naechsten Takt zu warten.
+        self.login = LoginFlow(
+            perform: { try await auth?.login() },
+            onSuccess: { [weak store] in await store?.refresh() }
+        )
 
         observeStore()
         observeKeyWindowsForDiagnostics()
