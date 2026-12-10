@@ -89,22 +89,25 @@ struct SpotifyTokenEndpoint: TokenEndpoint {
         }.joined(separator: "&")
     }
 
-    /// 400/401 heisst: Spotify lehnt Code oder Refresh-Token ab — nur dann darf
-    /// das gespeicherte Token verworfen werden. Alles andere ist voruebergehend.
+    /// Verworfen werden darf das Refresh-Token nur, wenn Spotify es
+    /// ausdruecklich ablehnt. Der Status allein genuegt dafuer nicht: eine
+    /// falsch gebaute App bekommt ebenfalls 400, dann mit `invalid_client` —
+    /// und ihr Refresh-Token ist voellig intakt.
+    static let rejectionCodes: Set<String> = ["invalid_grant", "unauthorized_client"]
+
     static func error(status: Int, body: Data) -> TokenEndpointError {
-        let grund = beschreibung(body) ?? "HTTP \(status)"
-        switch status {
-        case 400, 401:
+        let (code, beschreibung) = felder(body)
+        let grund = beschreibung ?? code ?? "HTTP \(status)"
+        if let code, rejectionCodes.contains(code), status == 400 || status == 401 {
             return .rejected(grund)
-        default:
-            return .transport(grund)
         }
+        return .transport(grund)
     }
 
-    private static func beschreibung(_ body: Data) -> String? {
-        guard let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any] else { return nil }
-        if let beschreibung = json["error_description"] as? String { return beschreibung }
-        if let fehler = json["error"] as? String { return fehler }
-        return nil
+    private static func felder(_ body: Data) -> (code: String?, beschreibung: String?) {
+        guard let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any] else {
+            return (nil, nil)
+        }
+        return (json["error"] as? String, json["error_description"] as? String)
     }
 }

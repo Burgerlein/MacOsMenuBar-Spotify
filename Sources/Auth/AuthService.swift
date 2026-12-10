@@ -1,5 +1,4 @@
 import AppKit
-import AuthenticationServices
 import CryptoKit
 import Foundation
 
@@ -13,11 +12,19 @@ struct PKCEPair: Sendable, Equatable {
     /// 64 Zufallsbytes, base64url ohne Padding -> 86 Zeichen, also innerhalb
     /// der von RFC 7636 erlaubten Spanne von 43 bis 128 Zeichen.
     static func generate() -> PKCEPair {
-        var bytes = [UInt8](repeating: 0, count: 64)
-        _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
-        let verifier = base64URL(Data(bytes))
+        let verifier = base64URL(zufall(64))
         let challenge = base64URL(Data(SHA256.hash(data: Data(verifier.utf8))))
         return PKCEPair(verifier: verifier, challenge: challenge)
+    }
+
+    /// Kryptographischer Zufall. Ein Fehlschlag darf nicht in einem Puffer
+    /// voller Nullen enden: genau Verifier und `state` sollen unvorhersagbar
+    /// sein. Deshalb bricht die App hier lieber ab.
+    static func zufall(_ anzahl: Int) -> Data {
+        var bytes = [UInt8](repeating: 0, count: anzahl)
+        let status = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+        precondition(status == errSecSuccess, "SecRandomCopyBytes fehlgeschlagen (\(status))")
+        return Data(bytes)
     }
 
     static func base64URL(_ data: Data) -> String {
@@ -129,6 +136,8 @@ actor AuthService: AccessTokenProviding {
     private var tokenSet: TokenSet?
     private var callbackListener: CallbackListener?
     private var refreshInFlight: Task<String, Error>?
+    /// Zaehlt Abmeldungen. Siehe `logout()`.
+    private var generation = 0
 
     init(
         store: TokenStoring = KeychainTokenStore(),
@@ -164,9 +173,7 @@ actor AuthService: AccessTokenProviding {
     }
 
     static func randomState() -> String {
-        var bytes = [UInt8](repeating: 0, count: 16)
-        _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
-        return PKCEPair.base64URL(Data(bytes))
+        PKCEPair.base64URL(PKCEPair.zufall(16))
     }
 
     /// Prueft den Rueckruf und liefert den Autorisierungscode.
@@ -194,8 +201,14 @@ actor AuthService: AccessTokenProviding {
     }
 
     func logout() throws {
-        tokenSet = nil
+        // Die Generation steigt: eine Erneuerung, die noch im Netzaufruf haengt,
+        // darf ihr Ergebnis danach weder in `tokenSet` noch in die Keychain
+        // schreiben. `Task.isCancelled` allein genuegt nicht, weil
+        // `store.save` synchron ist und keine Abbrueche kennt.
+        generation &+= 1
+        refreshInFlight?.cancel()
         refreshInFlight = nil
+        tokenSet = nil
         try store.clear()
     }
 
@@ -222,8 +235,11 @@ actor AuthService: AccessTokenProviding {
             throw SpotifyError.notAuthenticated
         }
 
+        let meineGeneration = generation
         do {
             let antwort = try await endpoint.refresh(refreshToken: refreshToken)
+            // Wurde zwischenzeitlich abgemeldet, wird nichts zurueckgeschrieben.
+            guard meineGeneration == generation else { throw SpotifyError.notAuthenticated }
             // Spotify rotiert das Refresh-Token meist, aber nicht zwingend.
             let effektiv = TokenSet(
                 accessToken: antwort.accessToken,
@@ -240,7 +256,9 @@ actor AuthService: AccessTokenProviding {
         } catch let fehler as TokenEndpointError {
             switch fehler {
             case .rejected:
-                // Nur hier ist das Refresh-Token wirklich tot.
+                // Nur hier ist das Refresh-Token wirklich tot. Nach einem
+                // zwischenzeitlichen Abmelden gibt es nichts mehr zu loeschen.
+                guard meineGeneration == generation else { throw SpotifyError.notAuthenticated }
                 tokenSet = nil
                 try? store.clear()
                 throw SpotifyError.notAuthenticated
@@ -281,10 +299,11 @@ actor AuthService: AccessTokenProviding {
 
         let url = Self.authorizationURL(
             clientID: clientID, redirectURI: Self.redirectURI, challenge: pkce.challenge, state: state)
-        let browser = await BrowserSession()
-        // Schliesst der Nutzer das Fenster, endet das Warten sofort statt
-        // erst nach drei Minuten.
-        await browser.start(url: url, onCancel: { listener.cancel() })
+        // Der Standardbrowser statt ASWebAuthenticationSession: den Ruecksprung
+        // auf http://127.0.0.1 koennte die Sitzung ohnehin nicht abfangen, dafuer
+        // braucht eine reine Menueleisten-App ein Fenster als Praesentationsanker,
+        // das sie nicht hat. Der Nutzer bleibt im Browser angemeldet.
+        await MainActor.run { _ = NSWorkspace.shared.open(url) }
 
         do {
             let items = try await Self.awaitCallback(listener)
@@ -294,67 +313,44 @@ actor AuthService: AccessTokenProviding {
             // Beim Anmelden muss ein Keychain-Fehler sichtbar werden: sonst
             // waere die Sitzung nur bis zum Beenden gueltig.
             if let refreshToken = set.refreshToken { try store.save(refreshToken: refreshToken) }
-            await browser.cancel()
             await stopCallbackListener()
         } catch is CancellationError {
-            await browser.cancel()
             await stopCallbackListener()
             throw AuthError.userCancelled
         } catch {
-            await browser.cancel()
             await stopCallbackListener()
             throw error
         }
     }
 
     /// Wartet auf den Rueckruf, aber nicht endlos.
-    private static func awaitCallback(_ listener: CallbackListener) async throws -> [String: String] {
+    ///
+    /// `waitForCallback()` wird nur von aussen fortgesetzt. Ohne
+    /// `withTaskCancellationHandler` wuerde die Gruppe beim Abbruch auf ein
+    /// Kind warten, das nie fertig wird — `login()` haette ewig gehangen und
+    /// den Port behalten. Deshalb beendet jeder Abbruchweg den Zuhoerer.
+    static func awaitCallback(
+        _ listener: CallbackListener,
+        timeout: Duration = AuthService.loginTimeout
+    ) async throws -> [String: String] {
         try await withThrowingTaskGroup(of: [String: String].self) { group in
-            group.addTask { try await listener.waitForCallback() }
             group.addTask {
-                try await Task.sleep(for: loginTimeout)
+                try await withTaskCancellationHandler {
+                    try await listener.waitForCallback()
+                } onCancel: {
+                    listener.cancel()
+                }
+            }
+            group.addTask {
+                try await Task.sleep(for: timeout)
+                // Der Zuhoerer wird nicht hier beendet, sondern ueber
+                // `cancelAll()` im `defer`: so ist `loginTimedOut` der Fehler,
+                // der herauskommt, und nicht das Abbruchsignal des Geschwisterkinds.
                 throw AuthError.loginTimedOut
             }
             defer { group.cancelAll() }
             guard let ergebnis = try await group.next() else { throw AuthError.loginTimedOut }
             return ergebnis
-        }
-    }
-}
-
-// MARK: - Browser
-
-/// Haelt die `ASWebAuthenticationSession` am Leben. Die Sitzung dient nur als
-/// Browserfenster: den Rueckruf auf `http://127.0.0.1` kann sie selbst nicht
-/// abfangen (dafuer braeuchte sie ein eigenes Schema), deshalb nimmt ihn der
-/// lokale Zuhoerer entgegen und die Sitzung wird danach geschlossen.
-@MainActor
-final class BrowserSession: NSObject, ASWebAuthenticationPresentationContextProviding {
-    private var session: ASWebAuthenticationSession?
-
-    func start(url: URL, onCancel: @escaping @Sendable () -> Void) {
-        let session = ASWebAuthenticationSession(url: url, callbackURLScheme: "spotimenu") { _, fehler in
-            // Der eigentliche Rueckruf kommt ueber den lokalen Zuhoerer; hier
-            // interessiert nur, ob der Nutzer das Fenster geschlossen hat.
-            if let fehler = fehler as? ASWebAuthenticationSessionError,
-               fehler.code == .canceledLogin {
-                onCancel()
-            }
-        }
-        session.presentationContextProvider = self
-        session.prefersEphemeralWebBrowserSession = false
-        self.session = session
-        session.start()
-    }
-
-    func cancel() {
-        session?.cancel()
-        session = nil
-    }
-
-    nonisolated func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
-        MainActor.assumeIsolated {
-            NSApplication.shared.keyWindow ?? NSApplication.shared.windows.first ?? NSWindow()
         }
     }
 }

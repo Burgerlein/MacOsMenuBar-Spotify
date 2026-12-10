@@ -46,7 +46,9 @@ final class CallbackListener: @unchecked Sendable {
     }
 
     /// Kehrt erst zurueck, wenn der Zuhoerer wirklich lauscht — oder wirft.
-    func start() async throws {
+    /// `timeout` haelt die Zusage „meldet sich sofort“ auch dann ein, wenn
+    /// `NWListener` den Zustand `.setup` nie verlaesst.
+    func start(timeout: Duration = .seconds(5)) async throws {
         let parameters = NWParameters.tcp
         parameters.allowLocalEndpointReuse = false
         parameters.requiredLocalEndpoint = NWEndpoint.hostPort(
@@ -59,6 +61,14 @@ final class CallbackListener: @unchecked Sendable {
             throw AuthError.callbackPortUnavailable(port)
         }
         lock.withLock { self.listener = listener }
+
+        let wachhund = Task { [weak self] in
+            try? await Task.sleep(for: timeout)
+            guard !Task.isCancelled else { return }
+            self?.finishStart(with: AuthError.listenerFailed(
+                "Der lokale Zuhörer wurde nicht bereit (Zeitüberschreitung)"))
+        }
+        defer { wachhund.cancel() }
 
         try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
             lock.withLock { startContinuation = cont }
@@ -146,21 +156,44 @@ final class CallbackListener: @unchecked Sendable {
         }
     }
 
+    /// Obergrenze fuer die gesammelte Anfragezeile, damit ein Dauersender den
+    /// Speicher nicht fuellt.
+    private static let maxRequestBytes = 16 * 1024
+
     private func handle(connection: NWConnection) {
         connection.start(queue: queue)
-        connection.receive(minimumIncompleteLength: 1, maximumLength: 8192) { [weak self] data, _, _, _ in
+        empfange(connection: connection, bisher: Data())
+    }
+
+    /// TCP kennt keine Nachrichtengrenzen: die Anfragezeile kann ueber mehrere
+    /// Segmente verteilt ankommen. Erst sammeln, bis das Zeilenende da ist.
+    private func empfange(connection: NWConnection, bisher: Data) {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 8192) {
+            [weak self] data, _, istFertig, fehler in
             guard let self else {
                 connection.cancel()
                 return
             }
-            let text = data.flatMap { String(data: $0, encoding: .utf8) } ?? ""
-            let zeile = text.components(separatedBy: "\r\n").first ?? ""
-            let items = CallbackRequest.queryItems(requestLine: zeile, path: self.path)
-            let erfolg = items?["code"] != nil && items?["error"] == nil
-            connection.send(
-                content: CallbackRequest.httpResponse(success: erfolg),
-                completion: .contentProcessed { _ in connection.cancel() })
-            if let items { self.deliver(items) }
+            var puffer = bisher
+            if let data { puffer.append(data) }
+
+            let text = String(decoding: puffer, as: UTF8.self)
+            if let zeilenende = text.range(of: "\r\n") {
+                let zeile = String(text[text.startIndex..<zeilenende.lowerBound])
+                let items = CallbackRequest.queryItems(requestLine: zeile, path: self.path)
+                let erfolg = items?["code"] != nil && items?["error"] == nil
+                connection.send(
+                    content: CallbackRequest.httpResponse(success: erfolg),
+                    completion: .contentProcessed { _ in connection.cancel() })
+                if let items { self.deliver(items) }
+                return
+            }
+
+            guard fehler == nil, !istFertig, puffer.count <= Self.maxRequestBytes else {
+                connection.cancel()
+                return
+            }
+            self.empfange(connection: connection, bisher: puffer)
         }
     }
 

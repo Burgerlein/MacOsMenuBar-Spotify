@@ -218,6 +218,22 @@ struct TokenLifecycleTests {
         #expect(fake.refreshCalls == 1)
     }
 
+    /// Abmelden waehrend einer laufenden Erneuerung: die zurueckkehrende
+    /// Erneuerung darf das rotierte Token nicht wieder in die Keychain schreiben.
+    @Test func logoutWaehrendErneuerungSchreibtNichtsZurueck() async throws {
+        let store = InMemoryStore(refreshToken: "r")
+        let fake = FakeTokenEndpoint(delay: .milliseconds(300))
+        let a = AuthService(store: store, endpoint: fake, current: gueltigesToken(in: 0))
+
+        let laufend = Task { try await a.validAccessToken() }
+        try await Task.sleep(for: .milliseconds(60))   // Erneuerung haengt im Netzaufruf
+        try await a.logout()
+        _ = try? await laufend.value
+
+        #expect(try store.loadRefreshToken() == nil, "Die Erneuerung hat das Abmelden rueckgaengig gemacht")
+        await #expect(throws: SpotifyError.notAuthenticated) { try await a.validAccessToken() }
+    }
+
     @Test func logoutLeertSpeicherUndToken() async throws {
         let store = InMemoryStore(refreshToken: "r")
         let fake = FakeTokenEndpoint()
@@ -327,6 +343,56 @@ struct CallbackPortTests {
         listener.cancel()
     }
 
+    /// Die Anfragezeile kommt in zwei TCP-Segmenten. Wer nur einmal liest,
+    /// verwirft sie stillschweigend und laesst den Login haengen.
+    @Test func geteilteAnfrageWirdTrotzdemZugestellt() async throws {
+        try await portVorbereiten()
+        let listener = CallbackListener(port: AuthService.callbackPort, path: AuthService.callbackPath)
+        try await listener.start()
+        let rueckruf = Task { try await listener.waitForCallback() }
+
+        let geteilt = Task.detached {
+            RohSocket.sende(
+                teil1: "GET /callb",
+                teil2: "ack?code=abc&state=st HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n",
+                port: AuthService.callbackPort)
+        }
+        _ = await geteilt.value
+
+        let items = try await mitFrist(.seconds(3)) { try await rueckruf.value }
+        #expect(items?["code"] == "abc")
+        #expect(items?["state"] == "st")
+
+        listener.cancel()
+    }
+
+    /// Nach der Zeitueberschreitung muss `awaitCallback` zurueckkehren *und*
+    /// den Zuhoerer abbauen — sonst bleibt Port 38402 bis zum Programmende belegt.
+    @Test func zeitueberschreitungBeendetDasWartenUndGibtDenPortFrei() async throws {
+        try await portVorbereiten()
+        let listener = CallbackListener(port: AuthService.callbackPort, path: AuthService.callbackPath)
+        try await listener.start()
+
+        let box = ErgebnisBox()
+        let aufgabe = Task {
+            do {
+                _ = try await AuthService.awaitCallback(listener, timeout: .milliseconds(100))
+                box.put("kein Fehler")
+            } catch {
+                box.put("\(error)")
+            }
+        }
+        for _ in 0..<30 where box.value == nil { try await Task.sleep(for: .milliseconds(100)) }
+        aufgabe.cancel()
+
+        #expect(box.value == "loginTimedOut", "awaitCallback kehrte nicht mit loginTimedOut zurück")
+
+        // Der Zuhoerer muss abgebaut sein: der Port ist wieder bindbar.
+        let frei = try await starteBlocker()
+        frei.cancel()
+        listener.cancel()
+    }
+
     @Test func belegterPortMeldetSichImKlartext() async throws {
         let blocker = try await starteBlocker()
         let a = AuthService(store: InMemoryStore(), endpoint: FakeTokenEndpoint())
@@ -335,6 +401,57 @@ struct CallbackPortTests {
         }
         blocker.cancel()
     }
+
+    /// Wartet hoechstens `frist` auf ein Ergebnis — damit ein haengender
+    /// Aufruf den Test rot macht statt die Testreihe anzuhalten.
+    private func mitFrist<T: Sendable>(_ frist: Duration,
+                                       _ arbeit: @escaping @Sendable () async throws -> T) async throws -> T? {
+        let box = WertBox<T>()
+        let aufgabe = Task { box.put(try await arbeit()) }
+        let schritte = Int(frist / .milliseconds(50))
+        for _ in 0..<schritte where box.value == nil { try await Task.sleep(for: .milliseconds(50)) }
+        aufgabe.cancel()
+        return box.value
+    }
+}
+
+/// Schreibt eine HTTP-Anfrage absichtlich in zwei Segmenten auf den Socket.
+enum RohSocket {
+    static func sende(teil1: String, teil2: String, port: UInt16) {
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        guard fd >= 0 else { return }
+        defer { close(fd) }
+        var addr = sockaddr_in()
+        addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        addr.sin_family = sa_family_t(AF_INET)
+        addr.sin_port = port.bigEndian
+        addr.sin_addr.s_addr = inet_addr("127.0.0.1")
+        let verbunden = withUnsafePointer(to: &addr) { zeiger in
+            zeiger.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
+        }
+        guard verbunden == 0 else { return }
+        _ = teil1.withCString { write(fd, $0, strlen($0)) }
+        usleep(80_000)   // zwei getrennte Segmente erzwingen
+        _ = teil2.withCString { write(fd, $0, strlen($0)) }
+        var puffer = [UInt8](repeating: 0, count: 1024)
+        _ = read(fd, &puffer, puffer.count)
+    }
+}
+
+final class ErgebnisBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _value: String?
+    var value: String? { lock.withLock { _value } }
+    func put(_ v: String) { lock.withLock { if _value == nil { _value = v } } }
+}
+
+final class WertBox<T: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _value: T?
+    var value: T? { lock.withLock { _value } }
+    func put(_ v: T) { lock.withLock { if _value == nil { _value = v } } }
 }
 
 // MARK: - Token-Antwort
@@ -356,10 +473,27 @@ struct TokenResponseTests {
         #expect(antwort.tokenSet(now: Date()).refreshToken == nil)
     }
 
-    @Test func vierhundertBedeutetAbgelehnt() {
+    @Test func invalidGrantBedeutetAbgelehnt() {
         let body = #"{"error":"invalid_grant","error_description":"Refresh token revoked"}"#
         let fehler = SpotifyTokenEndpoint.error(status: 400, body: Data(body.utf8))
         #expect(fehler == .rejected("Refresh token revoked"))
+    }
+
+    /// Eine falsch gebaute App meldet 400 invalid_client — das Refresh-Token
+    /// ist dabei voellig intakt und darf nicht geloescht werden.
+    @Test func falscheClientIDLoeschtDasTokenNicht() {
+        let body = #"{"error":"invalid_client","error_description":"Invalid client"}"#
+        let fehler = SpotifyTokenEndpoint.error(status: 400, body: Data(body.utf8))
+        if case .transport = fehler {} else {
+            Issue.record("invalid_client darf das Refresh-Token nicht verwerfen: \(fehler)")
+        }
+    }
+
+    /// Ein 400 ohne lesbaren Grund ist nicht beweisbar eine Ablehnung.
+    @Test func vierhundertOhneGrundVerwirftNicht() {
+        if case .transport = SpotifyTokenEndpoint.error(status: 400, body: Data()) {} else {
+            Issue.record("400 ohne Fehlercode darf das Refresh-Token nicht verwerfen")
+        }
     }
 
     @Test func serverfehlerIstKeinAblehnen() {
