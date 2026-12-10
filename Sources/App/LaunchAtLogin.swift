@@ -38,15 +38,15 @@ enum LaunchAtLogin {
     /// Ausserhalb von Tests der Dienst der laufenden App.
     static var live: any LoginItemService { SystemLoginItem() }
 
-    static func isEnabled(_ service: any LoginItemService = LaunchAtLogin.live) -> Bool {
+    static func isEnabled(_ service: any LoginItemService) -> Bool {
         service.status == .enabled
     }
 
-    static func needsApproval(_ service: any LoginItemService = LaunchAtLogin.live) -> Bool {
+    static func needsApproval(_ service: any LoginItemService) -> Bool {
         service.status == .requiresApproval
     }
 
-    static func set(_ on: Bool, service: any LoginItemService = LaunchAtLogin.live) throws {
+    static func set(_ on: Bool, service: any LoginItemService) throws {
         let status = service.status
         if on {
             guard status != .enabled else { return }

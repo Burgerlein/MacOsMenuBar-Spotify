@@ -91,6 +91,7 @@ struct PollSchedulerTests {
         #expect(PollScheduler.interval(for: .init(popoverOpen: false, isPlaying: true, displayAsleep: true), now: .now) == .seconds(60))
         #expect(PollScheduler.interval(for: .init(popoverOpen: false, isPlaying: true, screenLocked: true),  now: .now) == .seconds(60))
         #expect(PollScheduler.interval(for: .init(systemAsleep: true), now: .now) == .suspended)
+        #expect(PollScheduler.interval(for: .init(popoverOpen: true, loggedOut: true), now: .now) == .suspended)   // abgemeldet: nichts zu fragen
     }
 
     @Test func offenesPopoverSchlaegtBildschirmruhe() {

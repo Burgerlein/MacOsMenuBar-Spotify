@@ -35,7 +35,11 @@ final class AppModel {
 
     /// Der einzige Ort, der den Schluesselbund-Speicher der Anmeldung baut (Test pinnt ihn).
     static func makeAuth(environment: [String: String]) -> AuthService {
-        AuthService(store: KeychainTokenStore(service: keychainService(environment: environment)))
+        let service = keychainService(environment: environment)
+        return AuthService(
+            store: KeychainTokenStore(service: service),
+            saveFailureFlag: UserDefaultsSaveFailureFlag(key: service + ".saveFailed")
+        )
     }
 
     nonisolated static let productionKeychainService = "de.brickmakers.spotimenu"
@@ -88,6 +92,7 @@ final class AppModel {
         context.popoverOpen = popoverOpen
         context.isPlaying = store.phase == .playing
         context.lastFetchFailed = store.lastFetchFailed
+        context.loggedOut = store.phase == .loggedOut
         scheduler.update(context)
         updateTicker()
     }

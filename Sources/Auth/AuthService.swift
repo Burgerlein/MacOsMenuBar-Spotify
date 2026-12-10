@@ -144,6 +144,12 @@ actor AuthService: AccessTokenProviding {
     private var tokenSet: TokenSet?
     private var callbackListener: CallbackListener?
     private var refreshInFlight: Task<String, Error>?
+    /// Abgemeldet-Riegel: Nach `logout()` darf nichts mehr aus der Keychain nachladen, auch wenn
+    /// das Loeschen dort scheiterte. Nur ein erfolgreiches `login()` hebt ihn auf.
+    private var signedOut = false
+    /// Das neueste Refresh-Token liegt nur im Speicher; das naechste erfolgreiche Erneuern versucht es erneut.
+    private var saveOutstanding = false
+    nonisolated let saveFailureFlag: SaveFailureFlagging
     /// Zaehlt Abmeldungen. Siehe `logout()`.
     private var generation = 0
     /// Oeffnet die Anmelde-URL im Browser; `false` heisst: nicht geoeffnet.
@@ -154,9 +160,11 @@ actor AuthService: AccessTokenProviding {
         endpoint: TokenEndpoint? = nil,
         clientID: String = AuthService.bundleClientID(),
         current: TokenSet? = nil,
+        saveFailureFlag: SaveFailureFlagging = InMemorySaveFailureFlag(),
         openURL: @escaping @Sendable (URL) async -> Bool = { url in await MainActor.run { NSWorkspace.shared.open(url) } }
     ) {
         self.openURL = openURL
+        self.saveFailureFlag = saveFailureFlag
         self.store = store
         self.clientID = clientID
         self.endpoint = endpoint ?? SpotifyTokenEndpoint(clientID: clientID, redirectURI: AuthService.redirectURI)
@@ -217,6 +225,9 @@ actor AuthService: AccessTokenProviding {
         // darf ihr Ergebnis danach weder in `tokenSet` noch in die Keychain
         // schreiben. `Task.isCancelled` allein genuegt nicht, weil
         // `store.save` synchron ist und keine Abbrueche kennt.
+        signedOut = true
+        saveOutstanding = false
+        saveFailureFlag.isSet = false
         generation &+= 1
         refreshInFlight?.cancel()
         refreshInFlight = nil
@@ -236,6 +247,10 @@ actor AuthService: AccessTokenProviding {
     private func performRefresh() async throws -> String {
         // Ein Keychain-Fehler wird bewusst durchgereicht: nur ein *fehlendes*
         // Token heisst "abgemeldet", ein Zugriffsfehler nicht.
+        guard !signedOut else {
+            tokenSet = nil
+            throw SpotifyError.notAuthenticated
+        }
         let stored: String?
         if let vorhanden = tokenSet?.refreshToken {
             stored = vorhanden
@@ -259,15 +274,21 @@ actor AuthService: AccessTokenProviding {
                 expiresAt: antwort.expiresAt
             )
             tokenSet = effektiv
-            if let neu = antwort.refreshToken, neu != refreshToken {
-                // Scheitert das Schreiben, bleibt die laufende Sitzung gueltig; erst der naechste
-                // Programmstart zeigt die Anmeldung. Bewusst nicht im Popover gemeldet: Der Nutzer
-                // koennte nichts Sinnvolles tun (dieselbe Keychain), und die Sitzung funktioniert.
-                // Aber nicht unsichtbar: Das Protokoll (Kategorie "Auth") hat den Fehler.
-                do { try store.save(refreshToken: neu) } catch {
-                    Self.log.error("Rotiertes Refresh-Token nicht gespeichert: \(String(describing: error), privacy: .public)")
+            let rotiert = antwort.refreshToken.map { $0 != refreshToken } ?? false
+            if rotiert || saveOutstanding, let zuSpeichern = effektiv.refreshToken {
+                // Scheitert das Schreiben, bleibt die laufende Sitzung gueltig, aber der naechste
+                // Programmstart fande ein ueberholtes Token vor. Darum: Fahne (dauerhaft, der
+                // Anmeldeschirm erklaert es) und erneuter Versuch bei der naechsten Erneuerung.
+                do {
+                    try store.save(refreshToken: zuSpeichern)
+                    saveOutstanding = false
+                } catch {
+                    saveOutstanding = true
+                    saveFailureFlag.isSet = true
+                    Self.log.error("Refresh-Token nicht gespeichert: \(String(describing: error), privacy: .public)")
                 }
             }
+            if !saveOutstanding { saveFailureFlag.isSet = false }
             return effektiv.accessToken
         } catch let fehler as TokenEndpointError {
             switch fehler {
@@ -330,9 +351,12 @@ actor AuthService: AccessTokenProviding {
             let code = try Self.authorizationCode(from: items, expectedState: state)
             let set = try await endpoint.exchange(code: code, verifier: pkce.verifier)
             tokenSet = set
+            signedOut = false
             // Beim Anmelden muss ein Keychain-Fehler sichtbar werden: sonst
             // waere die Sitzung nur bis zum Beenden gueltig.
             if let refreshToken = set.refreshToken { try store.save(refreshToken: refreshToken) }
+            saveOutstanding = false
+            saveFailureFlag.isSet = false
             await stopCallbackListener()
         } catch is CancellationError {
             await stopCallbackListener()

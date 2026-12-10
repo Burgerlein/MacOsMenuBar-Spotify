@@ -20,7 +20,15 @@ final class InMemoryStore: TokenStoring, @unchecked Sendable {
         self.clearError = clearError
     }
 
+    /// Laesst `save` scheitern (Keychain voll/gesperrt).
+    var saveFails: Bool {
+        get { lock.withLock { _saveFails } }
+        set { lock.withLock { _saveFails = newValue } }
+    }
+    private var _saveFails = false
+
     func save(refreshToken: String) throws {
+        if saveFails { throw TokenStoreError.keychain(-25308) }
         lock.withLock { token = refreshToken }
     }
 
@@ -160,6 +168,41 @@ struct TokenLifecycleTests {
         let a = AuthService(store: store, endpoint: FakeTokenEndpoint(), current: gueltigesToken(in: 0))
         _ = try await a.validAccessToken()
         #expect(try store.loadRefreshToken() == "r2")
+    }
+
+    // C1: Scheitert das Loeschen, darf der naechste Abruf das Token nicht aus der Keychain zurueckholen.
+    @Test func nachGescheiterterAbmeldungKommtKeineSitzungAusDerKeychainZurueck() async throws {
+        let store = InMemoryStore(refreshToken: "r", clearError: .keychain(-1))
+        let fake = FakeTokenEndpoint()
+        let a = AuthService(store: store, endpoint: fake)
+        await #expect(throws: TokenStoreError.self) { try await a.logout() }
+        await #expect(throws: SpotifyError.notAuthenticated) { _ = try await a.validAccessToken() }
+        await #expect(throws: SpotifyError.notAuthenticated) { try await a.forceRefresh() }
+        #expect(fake.refreshCalls == 0)
+    }
+
+    // I1: Scheitert das Speichern des rotierten Tokens, gilt eine dauerhafte Fahne; die naechste Erneuerung versucht es erneut.
+    @Test func speicherFehlerSetztFahneUndWirdBeiNaechsterErneuerungWiederholt() async throws {
+        let store = InMemoryStore(refreshToken: "r")
+        store.saveFails = true
+        let flag = InMemorySaveFailureFlag()
+        let a = AuthService(store: store, endpoint: FakeTokenEndpoint(), current: gueltigesToken(in: 0), saveFailureFlag: flag)
+        _ = try await a.validAccessToken()           // Sitzung funktioniert trotzdem
+        #expect(flag.isSet)
+        #expect(try store.loadRefreshToken() == "r")  // altes Token liegt noch dort
+
+        store.saveFails = false
+        try await a.forceRefresh()                    // Antwort bringt kein neues Token mehr: trotzdem erneut speichern
+        #expect(try store.loadRefreshToken() == "r2")
+        #expect(!flag.isSet)
+    }
+
+    @Test func abmeldenLoeschtDieFahne() async throws {
+        let flag = InMemorySaveFailureFlag()
+        flag.isSet = true
+        let a = AuthService(store: InMemoryStore(refreshToken: "r"), endpoint: FakeTokenEndpoint(), saveFailureFlag: flag)
+        try await a.logout()
+        #expect(!flag.isSet)
     }
 
     @Test func antwortOhneNeuesRefreshTokenBehaeltDasAlte() async throws {

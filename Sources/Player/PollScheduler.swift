@@ -11,6 +11,8 @@ struct PollContext: Equatable {
     var backoffUntil: Date? = nil
     /// Die letzte Abfrage bzw. der letzte Abgleich ist gescheitert (`PlayerStore.lastFetchFailed`).
     var lastFetchFailed = false
+    /// Abgemeldet: Es gibt nichts zu fragen. Die Anmeldung loest selbst einen Abruf aus.
+    var loggedOut = false
 
     /// Mindestens eines davon heisst: gerade schaut niemand hin oder das System schlaeft.
     var dormant: Bool { systemAsleep || displayAsleep || screenLocked }
@@ -51,7 +53,7 @@ final class PollScheduler {
 
     /// Rein: Tabelle von Kontext und Zeit auf Intervall. Keine Zeitgeber, keine Seiteneffekte.
     static func interval(for ctx: PollContext, now: Date) -> PollInterval {
-        if ctx.systemAsleep { return .suspended }
+        if ctx.systemAsleep || ctx.loggedOut { return .suspended }
 
         // Ein offenes Popover schlaegt die Bildschirmruhe: Es ist ja sichtbar.
         let unwatched = !ctx.popoverOpen && (ctx.displayAsleep || ctx.screenLocked)

@@ -63,7 +63,7 @@ struct OverflowMenu: View {
 
     private func setLaunch(_ on: Bool) {
         do {
-            try LaunchAtLogin.set(on)
+            try LaunchAtLogin.set(on, service: LaunchAtLogin.live)
             launchError = nil
         } catch {
             launchError = Self.launchErrorText(error)

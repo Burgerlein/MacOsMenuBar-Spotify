@@ -43,10 +43,13 @@ private final class StateClient: SpotifyControlling, @unchecked Sendable {
                                   device: state.device, shuffle: state.shuffle, repeatMode: state.repeatMode)
         }
     }
+    private var commandError: Error?
+    func failCommands(with e: Error?) { lock.withLock { commandError = e } }
+    private func command() throws { if let e = lock.withLock({ commandError }) { throw e } }
     func playbackState() async throws -> PlaybackState { lock.withLock { state } }
     func devices() async throws -> [Device] { [] }
-    func play() async throws {}
-    func pause() async throws {}
+    func play() async throws { try command() }
+    func pause() async throws { try command() }
     func next() async throws {}
     func previous() async throws {}
     func seek(toMs: Int) async throws {}
@@ -241,8 +244,13 @@ struct AppModelTests {
         let client = StateClient(try PlaybackState(json: fixture("playing-track.json")))
         let model = AppModel(client: client, observer: FakeObserver(), sleep: { await RecordingSleeper().sleep($0) }, auth: auth)
         await eventually { model.store.phase == .playing }
+        client.failCommands(with: SpotifyError.premiumRequired)
+        await model.store.togglePlayPause()
+        #expect(model.store.controlError == .premiumRequired)     // Vorbedingung: Kontoeigenschaft gesetzt
 
         await model.signOut()
+        #expect(model.store.controlError == nil)
+        #expect(model.store.controlsEnabled)
         #expect(try tokens.loadRefreshToken() == nil)
         #expect(model.store.phase == .loggedOut)
         #expect(model.store.lastPlayed == nil)
@@ -260,6 +268,8 @@ struct AppModelTests {
             Issue.record("Meldung fehlt"); return
         }
         #expect(text.contains("Abmelden"))
+        // Die Meldung stimmt: Es kommt keine Sitzung zurueck, aber die Anmeldung bleibt gespeichert.
+        await #expect(throws: SpotifyError.notAuthenticated) { _ = try await auth.validAccessToken() }
         model.scheduler.stop()
     }
 

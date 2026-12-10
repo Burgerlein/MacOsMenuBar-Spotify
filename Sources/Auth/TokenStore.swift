@@ -76,3 +76,28 @@ struct KeychainTokenStore: TokenStoring {
         }
     }
 }
+
+/// Merkt dauerhaft, dass ein (rotiertes) Refresh-Token nicht gespeichert werden konnte. Ueberlebt den
+/// Neustart, damit der Anmeldeschirm erklaeren kann, warum die Anmeldung weg ist.
+protocol SaveFailureFlagging: Sendable {
+    var isSet: Bool { get nonmutating set }
+}
+
+/// Standard (Tests): nur im Arbeitsspeicher, beruehrt nie die Einstellungen des Nutzers.
+final class InMemorySaveFailureFlag: SaveFailureFlagging, @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = false
+    var isSet: Bool {
+        get { lock.withLock { value } }
+        set { lock.withLock { value = newValue } }
+    }
+}
+
+struct UserDefaultsSaveFailureFlag: SaveFailureFlagging, @unchecked Sendable {
+    let key: String
+    var defaults: UserDefaults = .standard
+    var isSet: Bool {
+        get { defaults.bool(forKey: key) }
+        nonmutating set { defaults.set(newValue, forKey: key) }
+    }
+}

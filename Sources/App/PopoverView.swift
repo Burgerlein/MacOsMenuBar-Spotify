@@ -29,7 +29,7 @@ struct PopoverView: View {
             case .noDevice:
                 emptyState(hint: "Kein Gerät erreichbar. Öffne Spotify auf einem Gerät, damit es hier erscheint.")
             case .loggedOut:
-                LoggedOutView(login: model.login)
+                LoggedOutView(login: model.login, saveFailed: model.auth?.saveFailureFlag.isSet ?? false)
             }
 
             if let hint = Self.controlHint(for: store.controlError), store.phase != .loggedOut {
@@ -146,6 +146,8 @@ struct PopoverView: View {
 /// Zustand 4: nicht angemeldet.
 private struct LoggedOutView: View {
     let login: LoginFlow
+    /// Die letzte Anmeldung liess sich nicht im Schluesselbund sichern und ging darum verloren.
+    let saveFailed: Bool
 
     var body: some View {
         VStack(spacing: 10) {
@@ -172,6 +174,13 @@ private struct LoggedOutView: View {
                     Text("Warte auf den Browser …")
                 }
                 Button("Abbrechen") { login.cancel() }
+            }
+            if saveFailed {
+                Text("Die letzte Anmeldung konnte nicht im Schlüsselbund gespeichert werden und ging deshalb verloren.")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Text("Einmalig im Browser bei Spotify anmelden. Danach bleibt SpotiMenu verbunden.")
                 .font(.caption)
