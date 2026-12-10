@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		05C65C524FA87B6F5D60F257 /* Fixtures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8812B9260B36C68E62C43E1B /* Fixtures.swift */; };
 		380F5FE78178C90D074E1810 /* playing-track.json in Resources */ = {isa = PBXBuildFile; fileRef = A8EF3AF0AED84AAA7CB3C511 /* playing-track.json */; };
+		45993DC6342EF72E8D5D9694 /* SpotifyErrorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93FDFDAD3197E719EDCB95DA /* SpotifyErrorTests.swift */; };
 		561CA5568AE699C30C3E969D /* playing-no-item.json in Resources */ = {isa = PBXBuildFile; fileRef = 67FA625651730BA82C36EA55 /* playing-no-item.json */; };
 		5DD18BECAEC02A6E78F69877 /* devices.json in Resources */ = {isa = PBXBuildFile; fileRef = 97CF68E660BA81C8FDEC5384 /* devices.json */; };
 		60705EBDB2740EF8DAC9ADE0 /* playing-episode.json in Resources */ = {isa = PBXBuildFile; fileRef = B69F652106F30396D237722E /* playing-episode.json */; };
@@ -19,6 +20,7 @@
 		9E0BBFAC9E5EAA6B9A345BC3 /* BundleConfigurationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77F73FC07585A48E97AD6471 /* BundleConfigurationTests.swift */; };
 		AC1AE8E78B9C47D724563AC7 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F17F571CA9AF84F15C954A4 /* Models.swift */; };
 		C94B78AA0DBFDD94184C6C15 /* local-file.json in Resources */ = {isa = PBXBuildFile; fileRef = 24A54856281096C3405C71A6 /* local-file.json */; };
+		E81A2AA53DB203543B0698F2 /* SpotifyError.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43EAC3E0E44315AF88A751BE /* SpotifyError.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -35,12 +37,14 @@
 		02C19E555FBF34FA21E1825A /* ModelsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelsTests.swift; sourceTree = "<group>"; };
 		09E700F62B51575A332371AF /* SpotiMenu.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SpotiMenu.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		24A54856281096C3405C71A6 /* local-file.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "local-file.json"; sourceTree = "<group>"; };
+		43EAC3E0E44315AF88A751BE /* SpotifyError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotifyError.swift; sourceTree = "<group>"; };
 		5F17F571CA9AF84F15C954A4 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		67FA625651730BA82C36EA55 /* playing-no-item.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "playing-no-item.json"; sourceTree = "<group>"; };
 		7142C4DB7775B61F999887FD /* paused.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = paused.json; sourceTree = "<group>"; };
 		77F73FC07585A48E97AD6471 /* BundleConfigurationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BundleConfigurationTests.swift; sourceTree = "<group>"; };
 		80629CE999CED53ED9241D25 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		8812B9260B36C68E62C43E1B /* Fixtures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Fixtures.swift; sourceTree = "<group>"; };
+		93FDFDAD3197E719EDCB95DA /* SpotifyErrorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotifyErrorTests.swift; sourceTree = "<group>"; };
 		97CF68E660BA81C8FDEC5384 /* devices.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = devices.json; sourceTree = "<group>"; };
 		9ACB93660EFE06BEC89C902B /* SpotiMenuTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SpotiMenuTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A8EF3AF0AED84AAA7CB3C511 /* playing-track.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "playing-track.json"; sourceTree = "<group>"; };
@@ -118,6 +122,7 @@
 				77F73FC07585A48E97AD6471 /* BundleConfigurationTests.swift */,
 				8812B9260B36C68E62C43E1B /* Fixtures.swift */,
 				02C19E555FBF34FA21E1825A /* ModelsTests.swift */,
+				93FDFDAD3197E719EDCB95DA /* SpotifyErrorTests.swift */,
 			);
 			name = SpotiMenuTests;
 			path = Tests/SpotiMenuTests;
@@ -127,6 +132,7 @@
 			isa = PBXGroup;
 			children = (
 				5F17F571CA9AF84F15C954A4 /* Models.swift */,
+				43EAC3E0E44315AF88A751BE /* SpotifyError.swift */,
 			);
 			path = Spotify;
 			sourceTree = "<group>";
@@ -231,6 +237,7 @@
 			files = (
 				AC1AE8E78B9C47D724563AC7 /* Models.swift in Sources */,
 				964F143F76D515380532AC61 /* SpotiMenuApp.swift in Sources */,
+				E81A2AA53DB203543B0698F2 /* SpotifyError.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -241,6 +248,7 @@
 				9E0BBFAC9E5EAA6B9A345BC3 /* BundleConfigurationTests.swift in Sources */,
 				05C65C524FA87B6F5D60F257 /* Fixtures.swift in Sources */,
 				7084E5368338E4A7611B9CE5 /* ModelsTests.swift in Sources */,
+				45993DC6342EF72E8D5D9694 /* SpotifyErrorTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
