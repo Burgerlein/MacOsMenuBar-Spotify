@@ -75,15 +75,22 @@ enum NowPlaying: Equatable {
 }
 
 struct Device: Identifiable, Equatable, Decodable {
-    let id: String
+    /// Spotify liefert für eingeschränkte Geräte `id: null`. Ein Gerät ohne
+    /// `spotifyID` ist kein gültiges Ziel für einen Wiedergabe-Transfer
+    /// (muss eine spätere Aufgabe berücksichtigen).
+    let spotifyID: String?
     let name: String
     let type: String
     let isActive: Bool
     let supportsVolume: Bool
     let volumePercent: Int?
 
+    /// Stabiler Schlüssel für SwiftUI-Listen; fällt ohne Spotify-ID auf den Namen zurück.
+    var id: String { spotifyID ?? name }
+
     private enum CodingKeys: String, CodingKey {
-        case id, name, type
+        case name, type
+        case spotifyID = "id"
         case isActive = "is_active"
         case supportsVolume = "supports_volume"
         case volumePercent = "volume_percent"

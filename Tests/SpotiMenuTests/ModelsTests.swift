@@ -69,9 +69,49 @@ import Testing
         struct Wrapper: Decodable { let devices: [Device] }
         let list = try JSONDecoder().decode(Wrapper.self, from: fixture("devices.json")).devices
         #expect(list.count == 2)
+        #expect(list[0].spotifyID == "device558")
         #expect(list[0].id == "device558")
         #expect(list[0].type == "Computer")
         #expect(list[0].isActive == true)
         #expect(list[1].volumePercent == 0)
+    }
+
+    private func stateJSON(device: String) -> Data {
+        Data("""
+        {"device": \(device), "is_playing": true, "progress_ms": 1,
+         "shuffle_state": false, "repeat_state": "off", "item": null}
+        """.utf8)
+    }
+
+    @Test func geraetOhneIdLaesstZustandTrotzdemDekodieren() throws {
+        let json = stateJSON(device: """
+        {"id": null, "is_active": true, "name": "Eingeschraenkt", "type": "Speaker",
+         "supports_volume": true, "volume_percent": 30}
+        """)
+        let s = try PlaybackState(json: json)
+        #expect(s.isPlaying == true)
+        #expect(s.device?.spotifyID == nil)
+        #expect(s.device?.id == "Eingeschraenkt")
+    }
+
+    @Test func supportsVolumeFalseBleibtFalseObwohlVolumeVorhanden() throws {
+        // Das Signal ist supports_volume, nicht volume_percent == nil.
+        let json = stateJSON(device: """
+        {"id": "x1", "is_active": true, "name": "BT-Box", "type": "Speaker",
+         "supports_volume": false, "volume_percent": 50}
+        """)
+        let d = try #require(try PlaybackState(json: json).device)
+        #expect(d.supportsVolume == false)
+        #expect(d.volumePercent == 50)
+    }
+
+    @Test func supportsVolumeFalseMitVolumeNull() throws {
+        let json = stateJSON(device: """
+        {"id": "x2", "is_active": true, "name": "BT-Box", "type": "Speaker",
+         "supports_volume": false, "volume_percent": null}
+        """)
+        let d = try #require(try PlaybackState(json: json).device)
+        #expect(d.supportsVolume == false)
+        #expect(d.volumePercent == nil)
     }
 }
