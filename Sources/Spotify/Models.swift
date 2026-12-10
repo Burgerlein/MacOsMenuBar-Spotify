@@ -170,7 +170,7 @@ private struct ItemDTO: Decodable {
         if isLocal == true {
             return .localFile(LocalFile(
                 title: name,
-                artist: artists?.first?.name,
+                artist: artists.map { $0.map(\.name).joined(separator: ", ") },
                 durationMs: durationMs
             ))
         }
@@ -181,7 +181,7 @@ private struct ItemDTO: Decodable {
                 id: id,
                 uri: uri,
                 title: name,
-                artist: artists?.first?.name ?? "",
+                artist: (artists ?? []).map(\.name).joined(separator: ", "),
                 album: album?.name ?? "",
                 durationMs: durationMs,
                 artworkURL: album?.images?.first.flatMap { URL(string: $0.url) }

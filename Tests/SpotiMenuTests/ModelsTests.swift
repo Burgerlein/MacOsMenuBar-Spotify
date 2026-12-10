@@ -7,7 +7,7 @@ import Testing
         let s = try PlaybackState(json: fixture("playing-track.json"))
         #expect(s.isPlaying == true)
         #expect(s.item?.title == "Nein")
-        #expect(s.item?.subtitle == "Bonez MC")
+        #expect(s.item?.subtitle == "Bonez MC, RAF Camora")
         #expect(s.item?.tertiary == "Palmen aus Plastik 2")
         #expect(s.item?.saveableURI == "spotify:track:6AeDcN4Qqe71Jp4p46uyID")
         #expect(s.item?.artworkURL?.absoluteString == "https://i.scdn.co/image/ab67616d0000b273ebd4538e6787f7d7950d663d")
@@ -18,6 +18,14 @@ import Testing
         #expect(s.device?.volumePercent == 100)
         guard case .track(let t) = s.item else { Issue.record("kein Track"); return }
         #expect(t.durationMs == 194986)
+    }
+
+    @Test func verbindetMehrereInterpretenMitKomma() throws {
+        // Die Fixture hat zwei Interpreten (Bonez MC, RAF Camora).
+        let s = try PlaybackState(json: fixture("playing-track.json"))
+        guard case .track(let t) = s.item else { Issue.record("kein Track"); return }
+        #expect(t.artist == "Bonez MC, RAF Camora")
+        #expect(s.item?.subtitle == "Bonez MC, RAF Camora")
     }
 
     @Test func dekodiertEpisodeMitShowStattInterpret() throws {
