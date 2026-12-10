@@ -144,13 +144,15 @@ def anonymisiere(rohtext):
 
     def gehe(o):
         if isinstance(o, dict):
-            for k, v in list(o.items()):
-                if k == "name" and isinstance(v, str) and o.get("type") in (None,) and "id" in o and "is_active" in o:
-                    o[k] = "Testgeraet"
-                elif k in ("email",):
-                    o[k] = "redacted@example.com"
-                else:
-                    gehe(v)
+            # Ein Geraet erkennt man an dieser Feldkombination, nicht am Typ.
+            if {"id", "is_active", "name", "supports_volume"} <= o.keys():
+                o["name"] = {"Computer": "Test-Computer",
+                             "Smartphone": "Test-Smartphone"}.get(o.get("type"), "Test-Geraet")
+                o["id"] = "device" + str(abs(hash(o.get("id") or "")) % 1000)
+            if "email" in o:
+                o["email"] = "redacted@example.com"
+            for v in o.values():
+                gehe(v)
         elif isinstance(o, list):
             for x in o:
                 gehe(x)

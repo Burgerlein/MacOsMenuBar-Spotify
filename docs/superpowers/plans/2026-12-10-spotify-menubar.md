@@ -452,7 +452,7 @@ Erwartet: PASS
 
 - [ ] **Schritt 2: Tests laufen lassen** — Erwartet: FAIL
 - [ ] **Schritt 3: `PollScheduler` implementieren.** `interval(for:now:)` ist eine reine Funktion. Der Beobachter hängt an `NSWorkspace.shared.notificationCenter` (`willSleep`, `didWake`, `screensDidSleep`, `screensDidWake`) und am Distributed Notification Center (`com.apple.screenIsLocked`, `com.apple.screenIsUnlocked`). Nach `didWake` wird sofort einmal abgefragt.
-- [ ] **Schritt 4:** Falls der Spike ein enges Ratenbudget ergeben hat, statt der festen Verdopplung ein exponentielles Zurückfahren einbauen — die Testnamen bleiben, die Erwartungswerte werden angepasst.
+- [ ] **Schritt 4:** ~~Falls der Spike ein enges Ratenbudget ergeben hat, exponentielles Zurückfahren einbauen.~~ **Entfällt.** Der Spike hat 250 Aufrufe in 300 Sekunden ohne ein einziges `429` abgesetzt — rund 50 Aufrufe je 30-Sekunden-Fenster. Das engste geplante Intervall (2 s, nur bei offenem Popover) liegt bei 15 je Fenster, also unter einem Drittel. Die feste Verdopplung als Reaktion auf `429` genügt; adaptives Zurückfahren wäre Vorratsbau.
 - [ ] **Schritt 5: Tests laufen lassen** — Erwartet: PASS
 - [ ] **Schritt 6: Commit**
 
