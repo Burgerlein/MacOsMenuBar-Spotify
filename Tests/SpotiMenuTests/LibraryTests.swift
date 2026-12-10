@@ -297,15 +297,24 @@ struct LibraryTests {
         #expect(store.isSaved == nil)                       // lieber unbekannt als falsch
     }
 
-    @Test func premiumRequiredSperrtDasUmschaltenWieAlleSteuerungen() async {
+    @Test func scheiterndesSchreibenMit403LaesstDieSteuerungFrei() async {
         let (store, client) = makeStore(track("t1"))
         await store.refresh(); await settle(store)
-        client.failWrites(with: SpotifyError.premiumRequired)
+        client.failWrites(with: SpotifyError.premiumRequired)   // 403 wird so abgebildet
         await store.toggleSaved()
-        #expect(store.controlError == .premiumRequired)
-        let writes = client.count(prefix: "save:")
+        await settle(store)
+        #expect(store.controlsEnabled)
+        #expect(store.controlError == nil)
+        #expect(store.saveFailed)
+        #expect(store.isSaved == false)                          // Wahrheit nachgeladen
+    }
+
+    @Test func herzSchreibenRuehrtDenWiedergabeAbgleichNichtAn() async {
+        let (store, client) = makeStore(track("t1"))
+        await store.refresh(); await settle(store)
         await store.toggleSaved()
-        #expect(client.count(prefix: "save:") == writes)
+        #expect(store.reconciles.isEmpty)
+        #expect(client.count(prefix: "save:") == 1)
     }
 
     @Test func ohneBekanntenZustandSchreibtTippenNichtSondernLaedtNeu() async {

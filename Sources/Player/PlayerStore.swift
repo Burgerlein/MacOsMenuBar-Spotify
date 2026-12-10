@@ -36,6 +36,8 @@ final class PlayerStore {
     /// geladen, Abfrage gescheitert, oder kein speicherbares Stueck): nie raten, nie als
     /// "nicht gespeichert" ausgeben. Wird nur bei Titelwechsel geholt, nicht bei jedem Poll.
     private(set) var isSaved: Bool?
+    /// Das letzte Speichern/Entfernen ist gescheitert. Eigener Kanal, getrennt von `controlError`.
+    private(set) var saveFailed = false
     /// Die laufende Abfrage des Gespeichert-Zustands; nur fuer Tests sichtbar.
     @ObservationIgnored private(set) var savedLoad: Task<Void, Never>?
     /// Zaehlt Titelwechsel und Umschalter. Antworten einer aelteren Epoche gehoeren zu einem
@@ -316,6 +318,7 @@ final class PlayerStore {
         savedLoad?.cancel()
         savedLoad = nil
         isSaved = nil
+        saveFailed = false
         guard nowPlaying?.saveableURI != nil else { return }
         savedLoad = Task { [weak self] in await self?.loadSaved() }
     }
@@ -346,27 +349,38 @@ final class PlayerStore {
     }
 
     /// Herz getippt. Unbekannter Zustand: nichts schreiben (Speichern oder Entfernen waere
-    /// geraten), stattdessen den Zustand erneut holen. Sonst optimistisch umschalten ueber `act`;
-    /// scheitert der Befehl, wird die Wahrheit nachgeladen statt die Annahme stehen zu lassen.
+    /// geraten), stattdessen den Zustand erneut holen. Sonst optimistisch umschalten.
+    /// Bewusst nicht ueber `act`: Bibliothek schreiben braucht kein Premium und darf weder
+    /// `controlError` (klebriges `premiumRequired` wuerde die Wiedergabesteuerung sperren) noch
+    /// den Wiedergabe-Generationszaehler oder einen Abgleich anfassen. Eigener Fehlerkanal:
+    /// `saveFailed`. Scheitert der Befehl, wird die Wahrheit nachgeladen.
     func toggleSaved() async {
         guard let uri = nowPlaying?.saveableURI else { return }
         guard let current = isSaved else {
             await loadSaved()
             return
         }
-        guard controlsEnabled, !savedToggleInFlight else { return }
+        guard !savedToggleInFlight else { return }
         savedToggleInFlight = true
         defer { savedToggleInFlight = false }
         savedLoad?.cancel()
         savedEpoch &+= 1
         let epoch = savedEpoch
+        saveFailed = false
         isSaved = !current
-        var succeeded = false
-        await act(optimistic: nil) {
-            if current { try await self.client.unsave(uri: uri) } else { try await self.client.save(uri: uri) }
-            succeeded = true
+        do {
+            if current { try await client.unsave(uri: uri) } else { try await client.save(uri: uri) }
+            return
+        } catch SpotifyError.notAuthenticated {
+            setPresentation(item: nil, phase: .loggedOut)
+            controlError = nil
+            return
+        } catch is CancellationError {
+        } catch {
+            if case SpotifyError.rateLimited(let retryAfter) = error { onRateLimited?(retryAfter) }
+            if epoch == savedEpoch { saveFailed = true }
         }
-        guard !succeeded, epoch == savedEpoch else { return }
+        guard epoch == savedEpoch else { return }
         // Gescheitert: Annahme zurueck auf unbekannt, dann die Wahrheit holen.
         isSaved = nil
         savedLoad = Task { [weak self] in await self?.loadSaved() }
@@ -390,6 +404,7 @@ final class PlayerStore {
         savedLoad?.cancel()
         savedLoad = nil
         isSaved = nil
+        saveFailed = false
         devices = []
         devicesKnownEmpty = false
         controlError = nil

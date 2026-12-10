@@ -9,6 +9,7 @@ struct NowPlayingHeader: View {
     let cache: ArtworkCache
     /// `nil` = unbekannt: Das Herz wird dann nie gefuellt gezeigt.
     var isSaved: Bool?
+    var saveFailed = false
     var onToggleSaved: () -> Void = {}
 
     /// Wie in der Leiste: Das Cover zaehlt nur, wenn seine URL zur aktuellen passt.
@@ -35,13 +36,13 @@ struct NowPlayingHeader: View {
         let enabled = Self.heartEnabled(for: item)
         return Button(action: onToggleSaved) {
             Image(systemName: Self.heartSymbol(isSaved: isSaved))
-                .foregroundStyle(isSaved == true ? AnyShapeStyle(Color.green) : AnyShapeStyle(.secondary))
+                .foregroundStyle(Self.heartStyle(isSaved: isSaved, failed: saveFailed))
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.4)
-        .accessibilityLabel(Self.heartLabel(isSaved: isSaved, enabled: enabled))
-        .help(Self.heartLabel(isSaved: isSaved, enabled: enabled))
+        .accessibilityLabel(Self.heartLabel(isSaved: isSaved, enabled: enabled, failed: saveFailed))
+        .help(Self.heartLabel(isSaved: isSaved, enabled: enabled, failed: saveFailed))
     }
 
     /// Nur Songs lassen sich in Lieblingssongs legen; Episoden und lokale Dateien nicht.
@@ -50,8 +51,19 @@ struct NowPlayingHeader: View {
     /// Gefuellt nur bei bekanntem "gespeichert"; unbekannt sieht aus wie nicht gespeichert.
     static func heartSymbol(isSaved: Bool?) -> String { isSaved == true ? "heart.fill" : "heart" }
 
-    static func heartLabel(isSaved: Bool?, enabled: Bool) -> String {
+    /// Unbekannt ist abgeblendet, damit es nicht wie "nicht gespeichert" aussieht.
+    static func heartStyle(isSaved: Bool?, failed: Bool) -> AnyShapeStyle {
+        if failed { return AnyShapeStyle(Color.orange) }
+        switch isSaved {
+        case true?: return AnyShapeStyle(Color.green)
+        case false?: return AnyShapeStyle(.secondary)
+        case nil: return AnyShapeStyle(.tertiary)
+        }
+    }
+
+    static func heartLabel(isSaved: Bool?, enabled: Bool, failed: Bool = false) -> String {
         guard enabled else { return "Nur Songs lassen sich zu Lieblingssongs hinzufügen" }
+        if failed { return "Speichern fehlgeschlagen, erneut versuchen" }
         switch isSaved {
         case true?: return "Aus Lieblingssongs entfernen"
         case false?: return "Zu Lieblingssongs hinzufügen"

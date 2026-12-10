@@ -21,7 +21,7 @@ struct PopoverView: View {
             switch Self.screen(for: store.phase) {
             case .player:
                 if let item = store.nowPlaying {
-                    NowPlayingHeader(item: item, cache: model.artwork, isSaved: store.isSaved) {
+                    NowPlayingHeader(item: item, cache: model.artwork, isSaved: store.isSaved, saveFailed: store.saveFailed) {
                         Task { await store.toggleSaved() }
                     }
                 }
