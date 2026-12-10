@@ -1,0 +1,24 @@
+{
+  "devices": [
+    {
+      "id": "device558",
+      "is_active": true,
+      "is_private_session": false,
+      "is_restricted": false,
+      "name": "Test-Computer",
+      "supports_volume": true,
+      "type": "Computer",
+      "volume_percent": 100
+    },
+    {
+      "id": "device635",
+      "is_active": false,
+      "is_private_session": false,
+      "is_restricted": false,
+      "name": "Test-Geraet",
+      "supports_volume": true,
+      "type": "TV",
+      "volume_percent": 0
+    }
+  ]
+}

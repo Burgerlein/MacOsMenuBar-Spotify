@@ -134,7 +134,8 @@ Erwartet: PASS
   - `struct Track { let id: String; let uri: String; let title: String; let artist: String; let album: String; let durationMs: Int; let artworkURL: URL? }`
   - `struct Episode { let id: String; let uri: String; let title: String; let showName: String; let durationMs: Int; let artworkURL: URL? }`
   - `struct LocalFile { let title: String; let artist: String?; let durationMs: Int }`
-  - `struct Device: Identifiable, Equatable { let id: String; let name: String; let isActive: Bool; let volumePercent: Int? }`
+  - `struct Device: Identifiable, Equatable { let id: String; let name: String; let type: String; let isActive: Bool; let supportsVolume: Bool; let volumePercent: Int? }`
+    — **`supports_volume` liefert Spotify ausdrücklich mit** (im Spike bestätigt). Das ist das verlässliche Signal für Review Focus 3; `volume_percent == nil` ist nur ein Nebeneffekt.
   - `enum RepeatMode: String { case off, context, track }`
   - `struct PlaybackState: Equatable { let item: NowPlaying?; let isPlaying: Bool; let progressMs: Int; let device: Device?; let shuffle: Bool; let repeatMode: RepeatMode }`
 - `NowPlaying` hat berechnete Eigenschaften `title`, `subtitle`, `tertiary: String?`, `artworkURL: URL?`, `saveableURI: String?` (bei Episode und lokaler Datei `nil`).
@@ -531,10 +532,16 @@ Erwartet: PASS
 
 // Review Focus 3
 @Test func geraetOhneLautstaerkeregelungIstNichtRegelbar() {
-    let box = Device(id: "d", name: "Box", isActive: true, volumePercent: nil)
+    let box = Device(id: "d", name: "Box", type: "Speaker", isActive: true,
+                     supportsVolume: false, volumePercent: nil)
+    let mac = Device(id: "m", name: "Mac", type: "Computer", isActive: true,
+                     supportsVolume: true, volumePercent: 65)
     #expect(PopoverView.volumeAvailability(for: box) == .unavailable)
     #expect(PopoverView.volumeAvailability(for: nil) == .unavailable)
-    #expect(PopoverView.volumeAvailability(for: Device(id: "d", name: "Mac", isActive: true, volumePercent: 65)) == .adjustable(65))
+    #expect(PopoverView.volumeAvailability(for: mac) == .adjustable(65))
+    // supportsVolume schlaegt einen vorhandenen Wert: Spotify liefert gelegentlich beides
+    #expect(PopoverView.volumeAvailability(for: Device(id: "x", name: "Box2", type: "Speaker",
+            isActive: true, supportsVolume: false, volumePercent: 40)) == .unavailable)
 }
 ```
 

@@ -1,0 +1,33 @@
+{
+  "device": {
+    "id": "device558",
+    "is_active": true,
+    "is_private_session": false,
+    "is_restricted": false,
+    "name": "Test-Computer",
+    "supports_volume": true,
+    "type": "Computer",
+    "volume_percent": 100
+  },
+  "shuffle_state": true,
+  "smart_shuffle": false,
+  "repeat_state": "context",
+  "is_playing": true,
+  "timestamp": 1796897633771,
+  "context": {
+    "external_urls": {
+      "spotify": "https://open.spotify.com/playlist/3exL6qnE963KsBTQgkuUXX"
+    },
+    "href": "https://api.spotify.com/v1/playlists/3exL6qnE963KsBTQgkuUXX",
+    "type": "playlist",
+    "uri": "spotify:playlist:3exL6qnE963KsBTQgkuUXX"
+  },
+  "progress_ms": 24455,
+  "item": null,
+  "currently_playing_type": "ad",
+  "actions": {
+    "disallows": {
+      "resuming": true
+    }
+  }
+}
