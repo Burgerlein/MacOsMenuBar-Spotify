@@ -97,9 +97,20 @@ relevant:
 
 - **Authorization Code mit PKCE.** Kein Client Secret, nichts Geheimes im
   Binary.
-- **Redirect URI:** `http://127.0.0.1`, **ohne Port registriert** — dann darf
-  der Port zur Laufzeit beliebig sein. `localhost` ist seit November 2025
-  nicht mehr erlaubt, ebenso wenig HTTP auf Nicht-Loopback-Adressen.
+- **Redirect URI:** `http://127.0.0.1:38402/callback` — **fester Port.**
+  `localhost` ist seit November 2025 nicht mehr erlaubt, ebenso wenig HTTP auf
+  Nicht-Loopback-Adressen.
+
+  Spotifys Dokumentation sagt, eine Loopback-Adresse dürfe *ohne* Port
+  registriert werden, damit der Port zur Laufzeit frei wählbar ist. **Das
+  Dashboard lehnt diese Form jedoch ab** („This redirect URI is not secure“) —
+  am 2026-12-10 selbst gesehen und durch mehrere Fremdberichte bestätigt. Mit
+  festem Port wird sie angenommen.
+
+  Daraus folgt: **Die App muss auf genau diesem Port lauschen.** Ist er beim
+  Anmelden belegt, schlägt der Login fehl und das muss im Klartext gesagt
+  werden statt stillschweigend zu hängen. Der Port ist bewusst hoch und
+  ungewöhnlich gewählt, um Kollisionen unwahrscheinlich zu machen.
 - **Scopes:** `user-read-playback-state`, `user-modify-playback-state`,
   `user-read-currently-playing`, `user-library-read`, `user-library-modify`.
 

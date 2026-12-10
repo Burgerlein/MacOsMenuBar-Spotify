@@ -18,7 +18,7 @@ Gelten implizit für jede Aufgabe.
 - **Keine Fremdbibliotheken**, keine Paketabhängigkeiten.
 - Bundle-ID `de.brickmakers.spotimenu`, Produktname `SpotiMenu`.
 - `LSUIElement = true` — kein Dock-Icon, kein Fenster, kein Menüleistenmenü der App selbst.
-- Redirect URI exakt `http://127.0.0.1` (ohne Port registriert, Port zur Laufzeit frei).
+- Redirect URI exakt `http://127.0.0.1:38402/callback` — **fester Port**, die App muss auf genau diesem lauschen. (Spotifys Doku erlaubt portlose Loopback-Registrierung, das Dashboard lehnt sie ab; siehe Spec.)
 - Scopes exakt: `user-read-playback-state`, `user-modify-playback-state`, `user-read-currently-playing`, `user-library-read`, `user-library-modify`.
 - Jeder Abruf des Wiedergabezustands sendet `additional_types=episode`.
 - Keychain: `kSecClassGenericPassword`, `kSecAttrAccessibleAfterFirstUnlock`, Zugriff über die Team-ID-Zugriffsgruppe.
@@ -243,7 +243,9 @@ Erwartet: PASS
 - Produces:
   - `struct PKCEPair { let verifier: String; let challenge: String }`, `static func generate() -> PKCEPair`
   - `static func authorizationURL(clientID: String, redirectURI: String, challenge: String, state: String) -> URL`
-  - `actor AuthService` mit `func validAccessToken() async throws -> String`, `func login() async throws`, `func logout() throws`
+  - `actor AuthService` mit `func validAccessToken() async throws -> String`, `func login() async throws`, `func logout() throws`, `func startCallbackListener() async throws`
+  - `static let redirectURI = "http://127.0.0.1:38402/callback"`, `static let callbackPort: UInt16 = 38402`
+  - `enum AuthError: Error, Equatable { case callbackPortUnavailable(UInt16), stateMismatch, userCancelled }`
   - `struct TokenSet { let accessToken: String; let refreshToken: String?; let expiresAt: Date }`
 
 - [ ] **Schritt 1: Failing Tests schreiben**
@@ -261,8 +263,9 @@ Erwartet: PASS
 }
 
 @Test func authURLTraegtAlleScopesUndS256() {
-    let url = AuthService.authorizationURL(clientID: "abc", redirectURI: "http://127.0.0.1:5173/cb",
+    let url = AuthService.authorizationURL(clientID: "abc", redirectURI: AuthService.redirectURI,
                                            challenge: "ch", state: "st")
+    #expect(AuthService.redirectURI == "http://127.0.0.1:38402/callback")
     let q = URLComponents(url: url, resolvingAgainstBaseURL: false)!.queryItems!
     #expect(q.first { $0.name == "code_challenge_method" }?.value == "S256")
     #expect(q.first { $0.name == "scope" }?.value ==
@@ -283,10 +286,19 @@ Erwartet: PASS
 @Test func fehlgeschlageneErneuerungVerwirftToken() async throws {
     // endpoint wirft → validAccessToken wirft .notAuthenticated, store.loadRefreshToken() == nil
 }
+
+@Test func belegterPortMeldetSichImKlartext() async {
+    let blocker = try! NWListener(using: .tcp, on: 38402)   // Port vorab belegen
+    blocker.start(queue: .main)
+    defer { blocker.cancel() }
+    await #expect(throws: AuthError.callbackPortUnavailable(38402)) {
+        try await AuthService(...).startCallbackListener()
+    }
+}
 ```
 
 - [ ] **Schritt 2: Tests laufen lassen** — Erwartet: FAIL
-- [ ] **Schritt 3: `AuthService` implementieren.** Der Token-Endpunkt sitzt hinter `protocol TokenEndpoint`, damit die Tests ohne Netz laufen. Der Loopback-Empfang für den Rückruf wird in `login()` über `ASWebAuthenticationSession` mit einem kurzlebigen `NWListener` auf einem freien Port aufgebaut; `login()` wird nicht per Test abgedeckt (interaktiv).
+- [ ] **Schritt 3: `AuthService` implementieren.** Der Token-Endpunkt sitzt hinter `protocol TokenEndpoint`, damit die Tests ohne Netz laufen. Der Rückruf wird über `ASWebAuthenticationSession` plus einen `NWListener` auf dem **festen Port 38402** empfangen; ist der Port belegt, wirft `startCallbackListener()` sofort `.callbackPortUnavailable` und das Popover zeigt den Grund im Klartext statt zu hängen. Der `state`-Parameter wird beim Rückruf geprüft (`.stateMismatch`). `login()` selbst wird nicht per Test abgedeckt (interaktiv).
 - [ ] **Schritt 4: Tests laufen lassen** — Erwartet: PASS
 - [ ] **Schritt 5: Commit**
 
