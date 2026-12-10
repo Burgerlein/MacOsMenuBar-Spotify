@@ -1,12 +1,15 @@
 import AppKit
 import SwiftUI
 
-/// Cover (88 pt), Titel, Interpret, Album und der Platzhalter fuer das Herz (Aufgabe 13).
+/// Cover (88 pt), Titel, Interpret, Album und das Herz (Lieblingssongs).
 struct NowPlayingHeader: View {
     static let coverSize: CGFloat = 88
 
     let item: NowPlaying
     let cache: ArtworkCache
+    /// `nil` = unbekannt: Das Herz wird dann nie gefuellt gezeigt.
+    var isSaved: Bool?
+    var onToggleSaved: () -> Void = {}
 
     /// Wie in der Leiste: Das Cover zaehlt nur, wenn seine URL zur aktuellen passt.
     @State private var loaded: (url: URL, image: NSImage)?
@@ -24,9 +27,35 @@ struct NowPlayingHeader: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            // Aufgabe 13 macht daraus das Herz; bis dahin sichtbar, aber nicht bedienbar.
-            Image(systemName: "heart")
-                .foregroundStyle(.tertiary)
+            heart
+        }
+    }
+
+    private var heart: some View {
+        let enabled = Self.heartEnabled(for: item)
+        return Button(action: onToggleSaved) {
+            Image(systemName: Self.heartSymbol(isSaved: isSaved))
+                .foregroundStyle(isSaved == true ? AnyShapeStyle(Color.green) : AnyShapeStyle(.secondary))
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.4)
+        .accessibilityLabel(Self.heartLabel(isSaved: isSaved, enabled: enabled))
+        .help(Self.heartLabel(isSaved: isSaved, enabled: enabled))
+    }
+
+    /// Nur Songs lassen sich in Lieblingssongs legen; Episoden und lokale Dateien nicht.
+    static func heartEnabled(for item: NowPlaying) -> Bool { item.saveableURI != nil }
+
+    /// Gefuellt nur bei bekanntem "gespeichert"; unbekannt sieht aus wie nicht gespeichert.
+    static func heartSymbol(isSaved: Bool?) -> String { isSaved == true ? "heart.fill" : "heart" }
+
+    static func heartLabel(isSaved: Bool?, enabled: Bool) -> String {
+        guard enabled else { return "Nur Songs lassen sich zu Lieblingssongs hinzufügen" }
+        switch isSaved {
+        case true?: return "Aus Lieblingssongs entfernen"
+        case false?: return "Zu Lieblingssongs hinzufügen"
+        case nil: return "Status unbekannt, erneut laden"
         }
     }
 

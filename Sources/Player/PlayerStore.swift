@@ -20,7 +20,10 @@ final class PlayerStore {
     /// Wird nur bei echter Aenderung geschrieben.
     private(set) var nowPlaying: NowPlaying?
     private func setPresentation(item: NowPlaying?, phase newPhase: PlayerPhase) {
-        if nowPlaying != item { nowPlaying = item }
+        if nowPlaying != item {
+            nowPlaying = item
+            trackChanged()
+        }
         if phase != newPhase { phase = newPhase }
     }
     private(set) var displayedProgressMs: Int = 0
@@ -28,6 +31,17 @@ final class PlayerStore {
     /// Die Geraete des Kontos. Wird nur beim Oeffnen des Popovers geladen (`loadDevices`),
     /// nicht mitgepollt: Die Liste aendert sich selten, und jede Abfrage kostet Rate-Limit.
     private(set) var devices: [Device] = []
+
+    /// Ob das aktuelle Stueck in "Lieblingssongs" liegt. `nil` heisst unbekannt (noch nicht
+    /// geladen, Abfrage gescheitert, oder kein speicherbares Stueck): nie raten, nie als
+    /// "nicht gespeichert" ausgeben. Wird nur bei Titelwechsel geholt, nicht bei jedem Poll.
+    private(set) var isSaved: Bool?
+    /// Die laufende Abfrage des Gespeichert-Zustands; nur fuer Tests sichtbar.
+    @ObservationIgnored private(set) var savedLoad: Task<Void, Never>?
+    /// Zaehlt Titelwechsel und Umschalter. Antworten einer aelteren Epoche gehoeren zu einem
+    /// anderen Stueck bzw. wurden vom Umschalten ueberholt und werden verworfen.
+    @ObservationIgnored private var savedEpoch = 0
+    @ObservationIgnored private var savedToggleInFlight = false
 
     /// Warum der letzte Steuerbefehl gescheitert ist. Wird zu Beginn des naechsten
     /// Befehlsversuchs geloescht (nicht beim Abgleich, der kaeme 400 ms spaeter und
@@ -294,6 +308,71 @@ final class PlayerStore {
         }
     }
 
+    // MARK: Bibliothek (Herz)
+
+    /// Neuer Titel: alter Zustand ist hinfaellig, der neue wird einmal geholt.
+    private func trackChanged() {
+        savedEpoch &+= 1
+        savedLoad?.cancel()
+        savedLoad = nil
+        isSaved = nil
+        guard nowPlaying?.saveableURI != nil else { return }
+        savedLoad = Task { [weak self] in await self?.loadSaved() }
+    }
+
+    /// Fragt, ob das aktuelle Stueck gespeichert ist. Jeder Fehler (auch 204, das
+    /// `SpotifyClient` als `.nothingPlaying` meldet und hier keinen Sinn hat) laesst den
+    /// Zustand unbekannt; es gibt keinen Pfad, der aus einem Fehler `false` macht.
+    func loadSaved() async {
+        guard let uri = nowPlaying?.saveableURI else { return }
+        let epoch = savedEpoch
+        let result: Bool?
+        do {
+            result = try await client.isSaved(uri: uri)
+        } catch SpotifyError.notAuthenticated {
+            if epoch == savedEpoch {
+                setPresentation(item: nil, phase: .loggedOut)
+                controlError = nil
+            }
+            return
+        } catch SpotifyError.rateLimited(let retryAfter) {
+            onRateLimited?(retryAfter)
+            return
+        } catch {
+            return
+        }
+        guard epoch == savedEpoch, nowPlaying?.saveableURI == uri else { return }
+        isSaved = result
+    }
+
+    /// Herz getippt. Unbekannter Zustand: nichts schreiben (Speichern oder Entfernen waere
+    /// geraten), stattdessen den Zustand erneut holen. Sonst optimistisch umschalten ueber `act`;
+    /// scheitert der Befehl, wird die Wahrheit nachgeladen statt die Annahme stehen zu lassen.
+    func toggleSaved() async {
+        guard let uri = nowPlaying?.saveableURI else { return }
+        guard let current = isSaved else {
+            await loadSaved()
+            return
+        }
+        guard controlsEnabled, !savedToggleInFlight else { return }
+        savedToggleInFlight = true
+        defer { savedToggleInFlight = false }
+        savedLoad?.cancel()
+        savedEpoch &+= 1
+        let epoch = savedEpoch
+        isSaved = !current
+        var succeeded = false
+        await act(optimistic: nil) {
+            if current { try await self.client.unsave(uri: uri) } else { try await self.client.save(uri: uri) }
+            succeeded = true
+        }
+        guard !succeeded, epoch == savedEpoch else { return }
+        // Gescheitert: Annahme zurueck auf unbekannt, dann die Wahrheit holen.
+        isSaved = nil
+        savedLoad = Task { [weak self] in await self?.loadSaved() }
+        await savedLoad?.value
+    }
+
     // MARK: Abmelden
 
     /// Vergisst alles, was zum bisherigen Konto gehoert. Haengende Abfragen, Abgleiche und
@@ -307,6 +386,10 @@ final class PlayerStore {
         state = nil
         setPresentation(item: nil, phase: .loggedOut)
         lastPlayed = nil
+        savedEpoch &+= 1
+        savedLoad?.cancel()
+        savedLoad = nil
+        isSaved = nil
         devices = []
         devicesKnownEmpty = false
         controlError = nil

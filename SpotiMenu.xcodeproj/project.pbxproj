@@ -19,6 +19,7 @@
 		380F5FE78178C90D074E1810 /* playing-track.json in Resources */ = {isa = PBXBuildFile; fileRef = A8EF3AF0AED84AAA7CB3C511 /* playing-track.json */; };
 		39AC9DB725A53026DBB02E4F /* ArtworkCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6BB71D2B4D6563EF4E15E25 /* ArtworkCache.swift */; };
 		3AAB038A87C79F795AC7F8B6 /* MenuBarLabelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50413B9F1A90FF6DE4B74D32 /* MenuBarLabelTests.swift */; };
+		3BBF466F6CDA1740FC3C3C13 /* LibraryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 587A2E17D978535235F57913 /* LibraryTests.swift */; };
 		3D4B57C9D9071AFAF7F9325D /* DeviceList.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1DBDA4B7DC4B3089B80AEA65 /* DeviceList.swift */; };
 		4570A404A2737F62644D80FE /* TransportControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5962391E555041AA6AF99B8D /* TransportControls.swift */; };
 		45993DC6342EF72E8D5D9694 /* SpotifyErrorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93FDFDAD3197E719EDCB95DA /* SpotifyErrorTests.swift */; };
@@ -77,6 +78,7 @@
 		43EAC3E0E44315AF88A751BE /* SpotifyError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotifyError.swift; sourceTree = "<group>"; };
 		47482CEB915D610034F69CF2 /* TokenStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TokenStoreTests.swift; sourceTree = "<group>"; };
 		50413B9F1A90FF6DE4B74D32 /* MenuBarLabelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarLabelTests.swift; sourceTree = "<group>"; };
+		587A2E17D978535235F57913 /* LibraryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryTests.swift; sourceTree = "<group>"; };
 		5962391E555041AA6AF99B8D /* TransportControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransportControls.swift; sourceTree = "<group>"; };
 		5F17F571CA9AF84F15C954A4 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		6017E2ECB7EF8273CA20F89D /* SpotifyTokenEndpoint.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotifyTokenEndpoint.swift; sourceTree = "<group>"; };
@@ -213,6 +215,7 @@
 				F91D0EF6F2324B10CA2CA1A2 /* DeviceListTests.swift */,
 				8812B9260B36C68E62C43E1B /* Fixtures.swift */,
 				17C5936E209F8FA63034E133 /* LaunchAtLoginTests.swift */,
+				587A2E17D978535235F57913 /* LibraryTests.swift */,
 				50413B9F1A90FF6DE4B74D32 /* MenuBarLabelTests.swift */,
 				02C19E555FBF34FA21E1825A /* ModelsTests.swift */,
 				D3E51D601E56F7FAD099A25E /* PlayerStoreTests.swift */,
@@ -369,6 +372,7 @@
 				C8A9CDD2F4D6CD7DD190CC3B /* DeviceListTests.swift in Sources */,
 				05C65C524FA87B6F5D60F257 /* Fixtures.swift in Sources */,
 				1D7AA7D0E6BBF80C3D9E9EA5 /* LaunchAtLoginTests.swift in Sources */,
+				3BBF466F6CDA1740FC3C3C13 /* LibraryTests.swift in Sources */,
 				3AAB038A87C79F795AC7F8B6 /* MenuBarLabelTests.swift in Sources */,
 				7084E5368338E4A7611B9CE5 /* ModelsTests.swift in Sources */,
 				9BB3D8C3727045C283BBA2A7 /* PlayerStoreTests.swift in Sources */,
