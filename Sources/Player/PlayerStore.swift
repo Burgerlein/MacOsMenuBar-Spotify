@@ -65,6 +65,10 @@ final class PlayerStore {
     /// Zaehlt Geraetewechsel. Eine Geraeteliste, die vor einem Wechsel angefragt wurde,
     /// kennt ihn noch nicht und darf die optimistische Liste nicht zuruecksetzen.
     @ObservationIgnored private var deviceEpoch = 0
+    /// Die letzte Geraeteabfrage war leer und seither ist weder ein Geraet noch ein Wiedergabezustand
+    /// aufgetaucht. Der 204-Pfad des Polls meldet dann `.noDevice` statt `.idle` ("kein Geraet
+    /// erreichbar" ist handlungsleitender als "nichts laeuft"), damit die Phase nicht flattert.
+    @ObservationIgnored private var devicesKnownEmpty = false
     /// Fortschritt und Zeitpunkt der letzten Server- bzw. Optimismus-Messung.
     @ObservationIgnored private var anchorProgressMs = 0
     @ObservationIgnored private var anchorDate = Date.distantPast
@@ -102,7 +106,7 @@ final class PlayerStore {
             // 204: kein Fehler, sondern der Zustand "es laeuft nichts".
             guard expected == generation else { return .superseded }
             state = nil
-            setPresentation(item: nil, phase: .idle)
+            setPresentation(item: nil, phase: devicesKnownEmpty ? .noDevice : .idle)
             displayedProgressMs = 0
             lastFetchFailed = false
             return .confirmed
@@ -154,6 +158,7 @@ final class PlayerStore {
         }
         guard epoch == deviceEpoch else { return }
         let unique = Self.uniqueDevices(loaded)
+        devicesKnownEmpty = unique.isEmpty
         if devices != unique { devices = unique }
         // Ohne jedes Geraet und ohne laufende Wiedergabe ist "kein Geraet" die ehrliche Antwort.
         // Eine laufende Wiedergabe widerlegt die Liste; dort gewinnt der naechste Abruf.
@@ -166,6 +171,7 @@ final class PlayerStore {
     func transfer(to device: Device) async {
         guard let targetID = device.spotifyID, controlsEnabled else { return }
         deviceEpoch &+= 1
+        devicesKnownEmpty = false
         devices = devices.map { Self.copy($0, isActive: $0.spotifyID == targetID) }
         let optimistic = state.map { Self.copy($0, device: Self.copy(device, isActive: true)) }
         await act(optimistic: optimistic) { try await self.client.transfer(toDeviceID: targetID) }
@@ -301,6 +307,7 @@ final class PlayerStore {
     // MARK: Intern
 
     private func adopt(_ s: PlaybackState) {
+        if s.device != nil { devicesKnownEmpty = false }
         state = s
         setPresentation(item: s.item, phase: PlayerPhase(from: s))
         if let item = s.item { lastPlayed = item }

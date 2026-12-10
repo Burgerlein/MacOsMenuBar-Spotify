@@ -10,6 +10,8 @@ private final class DeviceClient: SpotifyControlling, @unchecked Sendable {
     private var _devices: Result<[Device], Error>
     private var _calls: [String] = []
     private var _transferGate: TransferGate?
+    private var _devicesGate: TransferGate?
+    private var _transferError: Error?
 
     init(state: PlaybackState?, devices: Result<[Device], Error> = .success([])) {
         _state = state
@@ -18,7 +20,10 @@ private final class DeviceClient: SpotifyControlling, @unchecked Sendable {
 
     var calls: [String] { lock.withLock { _calls } }
     func count(_ name: String) -> Int { calls.filter { $0 == name }.count }
+    func setState(_ s: PlaybackState?) { lock.withLock { _state = s } }
     func setDevices(_ r: Result<[Device], Error>) { lock.withLock { _devices = r } }
+    func holdDevices(at g: TransferGate?) { lock.withLock { _devicesGate = g } }
+    func failTransfer(with e: Error?) { lock.withLock { _transferError = e } }
     func holdTransfer(at g: TransferGate?) { lock.withLock { _transferGate = g } }
 
     func playbackState() async throws -> PlaybackState {
@@ -27,12 +32,16 @@ private final class DeviceClient: SpotifyControlling, @unchecked Sendable {
         return s
     }
     func devices() async throws -> [Device] {
-        let r = lock.withLock { () -> Result<[Device], Error> in _calls.append("devices"); return _devices }
+        let (r, gate) = lock.withLock { () -> (Result<[Device], Error>, TransferGate?) in
+            _calls.append("devices"); return (_devices, _devicesGate)
+        }
+        await gate?.wait()
         return try r.get()
     }
     func transfer(toDeviceID id: String) async throws {
         let gate = lock.withLock { () -> TransferGate? in _calls.append("transfer:\(id)"); return _transferGate }
         await gate?.wait()
+        if let e = lock.withLock({ _transferError }) { throw e }
     }
     func play() async throws {}
     func pause() async throws {}
@@ -200,5 +209,62 @@ struct DeviceListTests {
         #expect(DeviceList.canSelect(handy))
         #expect(!DeviceList.canSelect(rechner))
         #expect(!DeviceList.canSelect(device(nil, "Eingeschraenkt")))
+    }
+
+    @Test func ueberholteGeraeteantwortNachWechselWirdVerworfen() async throws {
+        let client = DeviceClient(state: try playing(), devices: .success([rechner, handy]))
+        let store = makeStore(client)
+        await store.refresh()
+        await store.loadDevices()
+        let gate = TransferGate()
+        client.holdDevices(at: gate)
+        let stale = Task { await store.loadDevices() }   // Antwort kennt den Wechsel noch nicht
+        await eventually { gate.waiterCount == 1 }
+
+        await store.transfer(to: handy)
+        gate.open()
+        await stale.value
+        #expect(store.devices.first { $0.id == handy.id }?.isActive == true)
+        #expect(store.devices.first { $0.id == rechner.id }?.isActive == false)
+    }
+
+    @Test func gescheiterterWechselLaedtGeraetelisteNeu() async throws {
+        let client = DeviceClient(state: try playing(), devices: .success([rechner, handy]))
+        let store = makeStore(client)
+        await store.refresh()
+        await store.loadDevices()
+        client.failTransfer(with: SpotifyError.transport("offline"))
+        await store.transfer(to: handy)
+        #expect(client.count("devices") == 2)   // neu geladen
+        #expect(store.devices.first { $0.id == rechner.id }?.isActive == true)   // Optimismus zurueckgenommen
+    }
+
+    @Test func noDeviceBleibtBeiPollMit204Bestehen() async {
+        let client = DeviceClient(state: nil, devices: .success([]))
+        let store = makeStore(client)
+        await store.loadDevices()
+        await store.refresh()   // 204
+        #expect(store.phase == .noDevice)
+    }
+
+    @Test func noDeviceEndetMitWiedergabezustand() async throws {
+        let client = DeviceClient(state: nil, devices: .success([]))
+        let store = makeStore(client)
+        await store.loadDevices()
+        client.setState(try playing())
+        await store.refresh()
+        #expect(store.phase == .playing)
+        client.setState(nil)
+        await store.refresh()
+        #expect(store.phase == .idle)
+    }
+
+    @Test func zeileBleibtOhneAktivesGeraetSolangeGeraeteDa() {
+        #expect(DeviceList.current(state: nil, list: [device("a", "A")]) == nil)
+        #expect(DeviceList.showsRow(current: nil, list: [device("a", "A")]))
+        #expect(!DeviceList.showsRow(current: nil, list: []))
+        #expect(DeviceList.caption(phase: .idle, hasCurrent: false) == "Gerät wählen")
+        #expect(DeviceList.caption(phase: .playing, hasCurrent: true) == "Läuft auf")
+        #expect(DeviceList.caption(phase: .paused, hasCurrent: true) == "Pausiert auf")
     }
 }

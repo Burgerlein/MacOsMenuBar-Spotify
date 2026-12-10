@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Die Zeile "● Läuft auf  Tims iPhone  ▾". Klappt inline zu einer Liste auf; ein Tipp auf ein
@@ -20,18 +21,37 @@ struct DeviceList: View {
         state ?? list.first(where: \.isActive)
     }
 
+    /// Die Zeile bleibt, solange es etwas zu waehlen gibt: Gerade wenn nichts aktiv ist,
+    /// braucht man sie, um ueberhaupt anzufangen.
+    nonisolated static func showsRow(current: Device?, list: [Device]) -> Bool {
+        current != nil || !list.isEmpty
+    }
+
+    /// Beschriftung ohne Behauptung: "Laeuft auf" nur bei laufender Wiedergabe.
+    nonisolated static func caption(phase: PlayerPhase, hasCurrent: Bool) -> String {
+        guard hasCurrent else { return "Gerät wählen" }
+        switch phase {
+        case .playing: return "Läuft auf"
+        case .paused: return "Pausiert auf"
+        default: return "Gerät"
+        }
+    }
+
     private var current: Device? { Self.current(state: store.state?.device, list: store.devices) }
 
     var body: some View {
-        if let current {
+        if Self.showsRow(current: current, list: store.devices) {
             VStack(spacing: 6) {
                 Button {
                     withAnimation(.easeInOut(duration: 0.15)) { expanded.toggle() }
                 } label: {
                     HStack(spacing: 6) {
-                        Circle().fill(.green).frame(width: 7, height: 7)
-                        Text("Läuft auf").foregroundStyle(.secondary)
-                        Text(current.name).lineLimit(1).truncationMode(.tail)
+                        Circle().fill(current != nil && store.phase == .playing ? Color.green : Color.secondary.opacity(0.4))
+                            .frame(width: 7, height: 7)
+                        Text(Self.caption(phase: store.phase, hasCurrent: current != nil)).foregroundStyle(.secondary)
+                        if let current {
+                            Text(current.name).lineLimit(1).truncationMode(.tail)
+                        }
                         Spacer(minLength: 4)
                         Image(systemName: expanded ? "chevron.up" : "chevron.down")
                             .font(.caption2)
@@ -41,12 +61,17 @@ struct DeviceList: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Läuft auf \(current.name)")
+                .accessibilityLabel("\(Self.caption(phase: store.phase, hasCurrent: current != nil)) \(current?.name ?? "")")
                 .accessibilityHint(expanded ? "Geräteliste schließen" : "Geräteliste öffnen")
 
                 if expanded {
                     list
                 }
+            }
+            .onDisappear { expanded = false }
+            // Das Popover wird nur ausgeblendet, die Ansicht bleibt: beim Schliessen einklappen.
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didChangeOcclusionStateNotification)) { note in
+                if let window = note.object as? NSWindow, !window.occlusionState.contains(.visible) { expanded = false }
             }
         }
     }
