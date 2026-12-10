@@ -1,5 +1,30 @@
 import SwiftUI
 
+/// Entwurf eines Reglers waehrend des Ziehens und bis der gesendete Wert angekommen ist.
+/// Der Zaehler verhindert, dass ein spaet zurueckkehrender Aufruf den Entwurf eines
+/// neuen Ziehens loescht (sonst ginge das zweite Loslassen ins Leere).
+struct SliderDraft: Equatable {
+    private(set) var value: Double?
+    private(set) var generation = 0
+
+    /// Jede Bewegung (auch ein neues Ziehen) macht Aufrufe mit aelterer Marke ungueltig.
+    mutating func drag(to new: Double) {
+        value = new
+        generation &+= 1
+    }
+
+    /// Loslassen: liefert den zu sendenden Wert samt Marke, oder `nil` ohne Entwurf.
+    func release() -> (value: Double, token: Int)? {
+        guard let value else { return nil }
+        return (value, generation)
+    }
+
+    /// Der Aufruf mit dieser Marke ist zurueck: Entwurf nur loeschen, wenn seither nichts Neues kam.
+    mutating func finish(token: Int) {
+        if token == generation { value = nil }
+    }
+}
+
 /// Fortschrittsbalken, Zeiten, Transporttasten und Lautstaerke.
 /// Fortschritt und Lautstaerke werden erst beim Loslassen gesendet, nie waehrend des Ziehens.
 struct TransportControls: View {
@@ -7,8 +32,8 @@ struct TransportControls: View {
     /// Erzwingt "ausgegraut" (Leerzustaende zeigen die Tasten nur als Platzhalter).
     var enabled: Bool? = nil
 
-    @State private var scrubFraction: Double?
-    @State private var volumeDraft: Double?
+    @State private var scrub = SliderDraft()
+    @State private var volume = SliderDraft()
 
     private var active: Bool {
         enabled ?? PopoverView.transportEnabled(phase: store.phase, controlsEnabled: store.controlsEnabled)
@@ -20,7 +45,7 @@ struct TransportControls: View {
         VStack(spacing: 10) {
             progress
             buttons
-            volume
+            volumeRow
         }
         .disabled(!active)
         .opacity(active ? 1 : 0.4)
@@ -28,20 +53,23 @@ struct TransportControls: View {
 
     // MARK: Fortschritt
 
+    private var scrubFraction: Double? { scrub.value }
+    private var volumeDraft: Double? { volume.value }
+
     private var progress: some View {
         let fraction = durationMs > 0 ? Double(store.displayedProgressMs) / Double(durationMs) : 0
         let shownMs = scrubFraction.map { PopoverView.seekTarget(fraction: $0, durationMs: durationMs) } ?? store.displayedProgressMs
         return VStack(spacing: 2) {
             Slider(
-                value: Binding(get: { scrubFraction ?? min(max(fraction, 0), 1) }, set: { scrubFraction = $0 }),
+                value: Binding(get: { scrubFraction ?? min(max(fraction, 0), 1) }, set: { scrub.drag(to: $0) }),
                 in: 0...1
             ) { editing in
-                guard !editing, let target = scrubFraction else { return }
+                guard !editing, let (target, token) = scrub.release() else { return }
                 let ms = PopoverView.seekTarget(fraction: target, durationMs: durationMs)
                 // Entwurf behalten, bis der optimistische Wert im Store steht (kein Zurueckspringen).
                 Task {
                     await store.seek(toMs: ms)
-                    scrubFraction = nil
+                    scrub.finish(token: token)
                 }
             }
             .controlSize(.small)
@@ -90,7 +118,7 @@ struct TransportControls: View {
     // MARK: Lautstaerke
 
     @ViewBuilder
-    private var volume: some View {
+    private var volumeRow: some View {
         let availability = PopoverView.volumeAvailability(for: store.state?.device)
         let current: Double = {
             if case .adjustable(let v) = availability { return Double(v) }
@@ -100,13 +128,13 @@ struct TransportControls: View {
         HStack(spacing: 8) {
             Image(systemName: "speaker.wave.2.fill").foregroundStyle(.secondary).font(.caption)
             Slider(
-                value: Binding(get: { volumeDraft ?? current }, set: { volumeDraft = $0 }),
+                value: Binding(get: { volumeDraft ?? current }, set: { volume.drag(to: $0) }),
                 in: 0...100
             ) { editing in
-                guard !editing, let target = volumeDraft else { return }
+                guard !editing, let (target, token) = volume.release() else { return }
                 Task {
                     await store.setVolume(percent: Int(target.rounded()))
-                    volumeDraft = nil
+                    volume.finish(token: token)
                 }
             }
             .controlSize(.small)

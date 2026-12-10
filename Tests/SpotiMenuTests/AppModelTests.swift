@@ -32,6 +32,33 @@ private final class FakeClient: SpotifyControlling, @unchecked Sendable {
     func isSaved(uri: String) async throws -> Bool { false }
 }
 
+/// Liefert einen umschaltbaren Wiedergabezustand.
+private final class StateClient: SpotifyControlling, @unchecked Sendable {
+    private let lock = NSLock()
+    private var state: PlaybackState
+    init(_ state: PlaybackState) { self.state = state }
+    func set(isPlaying: Bool) {
+        lock.withLock {
+            state = PlaybackState(item: state.item, isPlaying: isPlaying, progressMs: state.progressMs,
+                                  device: state.device, shuffle: state.shuffle, repeatMode: state.repeatMode)
+        }
+    }
+    func playbackState() async throws -> PlaybackState { lock.withLock { state } }
+    func devices() async throws -> [Device] { [] }
+    func play() async throws {}
+    func pause() async throws {}
+    func next() async throws {}
+    func previous() async throws {}
+    func seek(toMs: Int) async throws {}
+    func setVolume(percent: Int) async throws {}
+    func setShuffle(_ on: Bool) async throws {}
+    func setRepeat(_ mode: RepeatMode) async throws {}
+    func transfer(toDeviceID: String) async throws {}
+    func save(uri: String) async throws {}
+    func unsave(uri: String) async throws {}
+    func isSaved(uri: String) async throws -> Bool { false }
+}
+
 @MainActor
 private final class FakeObserver: SystemStateObserving {
     var handler: (@MainActor (SystemSignal) -> Void)?
@@ -178,6 +205,32 @@ struct AppModelTests {
         #expect(!model.tickerRunning)
         model.setPopoverOpen(true)
         #expect(!model.tickerRunning)    // Phase .idle
+        model.scheduler.stop()
+    }
+
+    // N2: Der Ticker muss beim Schliessen und beim Pausieren wirklich stehen bleiben.
+    @Test func tickerStartetBeiOffenUndWiedergabeUndStehtNachSchliessen() async throws {
+        let client = StateClient(try PlaybackState(json: fixture("playing-track.json")))
+        let model = AppModel(client: client, observer: FakeObserver(), sleep: { await RecordingSleeper().sleep($0) })
+        await eventually { model.store.phase == .playing }
+        #expect(!model.tickerRunning)               // geschlossen: kein Ticker trotz Wiedergabe
+        model.setPopoverOpen(true)
+        #expect(model.tickerRunning)
+        model.setPopoverOpen(false)
+        #expect(!model.tickerRunning)
+        model.scheduler.stop()
+    }
+
+    @Test func tickerStehtNachUebergangAufPause() async throws {
+        let client = StateClient(try PlaybackState(json: fixture("playing-track.json")))
+        let model = AppModel(client: client, observer: FakeObserver(), sleep: { await RecordingSleeper().sleep($0) })
+        await eventually { model.store.phase == .playing }
+        model.setPopoverOpen(true)
+        #expect(model.tickerRunning)
+        client.set(isPlaying: false)
+        await model.store.refresh()
+        await eventually { !model.tickerRunning }
+        #expect(model.store.phase == .paused)
         model.scheduler.stop()
     }
 

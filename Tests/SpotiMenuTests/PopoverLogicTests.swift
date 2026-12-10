@@ -244,3 +244,34 @@ struct PlayerStoreTransportTests {
         #expect(PopoverView.controlHint(for: store.controlError) != nil)
     }
 }
+
+// MARK: - Reglerentwurf
+
+struct SliderDraftTests {
+    @Test func loslassenOhneEntwurfSendetNichts() {
+        var d = SliderDraft()
+        #expect(d.release() == nil)
+    }
+
+    @Test func entwurfBleibtBisZurueckkehrDesAufrufs() {
+        var d = SliderDraft()
+        d.drag(to: 0.3)
+        let first = d.release()
+        #expect(first?.value == 0.3)
+        #expect(d.value == 0.3)            // bleibt, solange der Aufruf unterwegs ist
+        d.finish(token: first!.token)
+        #expect(d.value == nil)
+    }
+
+    // N1: spaetes Zurueckkehren des ersten Aufrufs darf das zweite Ziehen nicht verschlucken.
+    @Test func spaeterAufrufLoeschtDenEntwurfEinesNeuenZiehensNicht() {
+        var d = SliderDraft()
+        d.drag(to: 0.3)
+        let first = d.release()!
+        d.drag(to: 0.7)                       // sofort wieder gezogen
+        d.finish(token: first.token)        // erster Aufruf kehrt jetzt zurueck
+        #expect(d.value == 0.7)
+        let second = d.release()
+        #expect(second?.value == 0.7)       // wird gesendet, nicht stumm verworfen
+    }
+}
