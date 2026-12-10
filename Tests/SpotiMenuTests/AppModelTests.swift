@@ -46,7 +46,11 @@ private final class StateClient: SpotifyControlling, @unchecked Sendable {
     private var commandError: Error?
     func failCommands(with e: Error?) { lock.withLock { commandError = e } }
     private func command() throws { if let e = lock.withLock({ commandError }) { throw e } }
-    func playbackState() async throws -> PlaybackState { lock.withLock { state } }
+    private var stateError: Error?
+    func failState(with e: Error?) { lock.withLock { stateError = e } }
+    func playbackState() async throws -> PlaybackState {
+        try lock.withLock { if let e = stateError { throw e }; return state }
+    }
     func devices() async throws -> [Device] { [] }
     func play() async throws { try command() }
     func pause() async throws { try command() }
@@ -270,6 +274,41 @@ struct AppModelTests {
         #expect(text.contains("Abmelden"))
         // Die Meldung stimmt: Es kommt keine Sitzung zurueck, aber die Anmeldung bleibt gespeichert.
         await #expect(throws: SpotifyError.notAuthenticated) { _ = try await auth.validAccessToken() }
+        model.scheduler.stop()
+    }
+
+    // N1: Die gelungene Anmeldung hebt das Aussetzen des Takts selbst auf, auch wenn der erste Abruf am Netz scheitert.
+    @Test func anmeldungLaesstDenTaktWiederLaufenAuchBeiNetzfehler() async throws {
+        let client = StateClient(try PlaybackState(json: fixture("playing-track.json")))
+        client.failState(with: SpotifyError.notAuthenticated)
+        let model = AppModel(client: client, observer: FakeObserver(), sleep: { await RecordingSleeper().sleep($0) })
+        await eventually { model.store.phase == .loggedOut }
+        await eventually { model.scheduler.context.loggedOut }       // abgemeldet: Takt ausgesetzt
+
+        client.failState(with: SpotifyError.transport("offline"))     // der erste Abruf nach der Anmeldung scheitert
+        model.login.start()
+        await model.login.finished()
+        await settle()
+        #expect(model.store.phase == .loggedOut)
+        #expect(model.store.lastFetchFailed)
+        #expect(!model.scheduler.context.loggedOut)                   // Takt laeuft trotzdem wieder
+
+        client.failState(with: nil)
+        await model.store.refresh()
+        #expect(model.store.phase == .playing)
+        #expect(!model.scheduler.context.loggedOut)
+        model.scheduler.stop()
+    }
+
+    @Test func nachAnmeldungMitAusdruecklichemNichtAngemeldetBleibtDerTaktAus() async throws {
+        let client = StateClient(try PlaybackState(json: fixture("playing-track.json")))
+        client.failState(with: SpotifyError.notAuthenticated)
+        let model = AppModel(client: client, observer: FakeObserver(), sleep: { await RecordingSleeper().sleep($0) })
+        await eventually { model.scheduler.context.loggedOut }
+        model.login.start()
+        await model.login.finished()
+        await settle()
+        #expect(model.scheduler.context.loggedOut)
         model.scheduler.stop()
     }
 

@@ -156,7 +156,7 @@ actor AuthService: AccessTokenProviding {
     private let openURL: @Sendable (URL) async -> Bool
 
     init(
-        store: TokenStoring = KeychainTokenStore(),
+        store: TokenStoring,
         endpoint: TokenEndpoint? = nil,
         clientID: String = AuthService.bundleClientID(),
         current: TokenSet? = nil,
@@ -350,11 +350,19 @@ actor AuthService: AccessTokenProviding {
             let items = try await Self.awaitCallback(listener)
             let code = try Self.authorizationCode(from: items, expectedState: state)
             let set = try await endpoint.exchange(code: code, verifier: pkce.verifier)
+            // Beim Anmelden muss ein Keychain-Fehler sichtbar werden: sonst
+            // waere die Sitzung nur bis zum Beenden gueltig. Scheitert das Speichern, gilt die
+            // Anmeldung als gescheitert und nichts davon bleibt zurueck (kein Token im Speicher,
+            // Riegel zu): Die Oberflaeche zeigt "abgemeldet" und die Meldung, und das stimmt.
+            if let refreshToken = set.refreshToken {
+                do { try store.save(refreshToken: refreshToken) } catch {
+                    tokenSet = nil
+                    signedOut = true
+                    throw error
+                }
+            }
             tokenSet = set
             signedOut = false
-            // Beim Anmelden muss ein Keychain-Fehler sichtbar werden: sonst
-            // waere die Sitzung nur bis zum Beenden gueltig.
-            if let refreshToken = set.refreshToken { try store.save(refreshToken: refreshToken) }
             saveOutstanding = false
             saveFailureFlag.isSet = false
             await stopCallbackListener()

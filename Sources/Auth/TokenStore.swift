@@ -18,7 +18,7 @@ struct KeychainTokenStore: TokenStoring {
     let service: String
     private let account = "spotify-refresh-token"
 
-    init(service: String = "de.brickmakers.spotimenu") {
+    init(service: String) {
         self.service = service
     }
 

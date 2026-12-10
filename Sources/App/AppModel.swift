@@ -66,10 +66,13 @@ final class AppModel {
         self.artwork = artwork
         self.auth = auth
         // Nach erfolgreicher Anmeldung sofort fragen, statt auf den naechsten Takt zu warten.
+        // Das Modell ist hier noch nicht fertig gebaut; der Vermittler bekommt es danach (schwach).
+        let relay = ModelRelay()
         self.login = LoginFlow(
             perform: { try await auth?.login() },
-            onSuccess: { [weak store] in await store?.refresh() }
+            onSuccess: { [relay] in await relay.model?.loginSucceeded() }
         )
+        relay.model = self
 
         observeStore()
         observeKeyWindowsForDiagnostics()
@@ -92,7 +95,10 @@ final class AppModel {
         context.popoverOpen = popoverOpen
         context.isPlaying = store.phase == .playing
         context.lastFetchFailed = store.lastFetchFailed
-        context.loggedOut = store.phase == .loggedOut
+        // Nach gelungener Anmeldung zaehlt die Sitzung, nicht die (noch alte) Phase: Scheitert der
+        // erste Abruf am Netz, bliebe die Phase `.loggedOut` und der Takt stuende still.
+        if store.phase != .loggedOut { loginGrace = false }
+        context.loggedOut = store.phase == .loggedOut && !loginGrace
         scheduler.update(context)
         updateTicker()
     }
@@ -139,7 +145,23 @@ final class AppModel {
         }
     }
 
-    // MARK: Abmelden
+    // MARK: Anmelden / Abmelden
+
+    private var loginGrace = false
+
+    @MainActor private final class ModelRelay { weak var model: AppModel? }
+
+    /// Eine erfolgreiche Anmeldung hebt das Aussetzen des Takts selbst auf, nicht erst ein
+    /// gelungener Abruf. Antwortet Spotify danach ausdruecklich mit "nicht angemeldet" (kein
+    /// Netzfehler), gilt wieder die Phase.
+    func loginSucceeded() async {
+        loginGrace = true
+        syncContext()
+        scheduler.pollNow()
+        await store.refresh()
+        if store.phase == .loggedOut, !store.lastFetchFailed { loginGrace = false }
+        syncContext()
+    }
 
     /// Verwirft die Anmeldung und setzt die Anzeige zurueck. Erst das Token (damit eine neue
     /// Abfrage nichts mehr findet), dann der Store (damit eine alte Antwort nichts zurueckbringt).
@@ -147,6 +169,7 @@ final class AppModel {
     /// Nutzer erfaehrt aber, dass beim naechsten Start die alte Anmeldung zurueckkaeme.
     func signOut() async {
         login.cancel()
+        loginGrace = false
         var failure: String?
         do {
             try await auth?.logout()
