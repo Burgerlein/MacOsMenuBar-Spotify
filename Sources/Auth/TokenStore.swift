@@ -1,7 +1,7 @@
 import Foundation
 import Security
 
-protocol TokenStoring {
+protocol TokenStoring: Sendable {
     func save(refreshToken: String) throws
     func loadRefreshToken() throws -> String?
     func clear() throws

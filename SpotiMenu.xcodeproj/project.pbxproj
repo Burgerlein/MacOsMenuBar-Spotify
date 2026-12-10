@@ -21,8 +21,12 @@
 		97AB4225BE30F10C0F575C08 /* TokenStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B5CA44515C2525CEC569AD5 /* TokenStore.swift */; };
 		9E0BBFAC9E5EAA6B9A345BC3 /* BundleConfigurationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77F73FC07585A48E97AD6471 /* BundleConfigurationTests.swift */; };
 		AC1AE8E78B9C47D724563AC7 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F17F571CA9AF84F15C954A4 /* Models.swift */; };
+		C3B70FD04D6E0B6381843D51 /* SpotifyTokenEndpoint.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6017E2ECB7EF8273CA20F89D /* SpotifyTokenEndpoint.swift */; };
 		C94B78AA0DBFDD94184C6C15 /* local-file.json in Resources */ = {isa = PBXBuildFile; fileRef = 24A54856281096C3405C71A6 /* local-file.json */; };
 		E81A2AA53DB203543B0698F2 /* SpotifyError.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43EAC3E0E44315AF88A751BE /* SpotifyError.swift */; };
+		F0698EB610CF913A779B439F /* CallbackListener.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F04DD222C56E15D72D166E6 /* CallbackListener.swift */; };
+		FB0445FA6BC705356FF0D28E /* AuthService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7B707C388A065A3A503FD3C /* AuthService.swift */; };
+		FD9DE5A4860ECB662933F8AE /* AuthServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F01B301255C892E4F7EA9C /* AuthServiceTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -38,11 +42,13 @@
 /* Begin PBXFileReference section */
 		02C19E555FBF34FA21E1825A /* ModelsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelsTests.swift; sourceTree = "<group>"; };
 		09E700F62B51575A332371AF /* SpotiMenu.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SpotiMenu.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		0F04DD222C56E15D72D166E6 /* CallbackListener.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallbackListener.swift; sourceTree = "<group>"; };
 		24A54856281096C3405C71A6 /* local-file.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "local-file.json"; sourceTree = "<group>"; };
 		2B5CA44515C2525CEC569AD5 /* TokenStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TokenStore.swift; sourceTree = "<group>"; };
 		43EAC3E0E44315AF88A751BE /* SpotifyError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotifyError.swift; sourceTree = "<group>"; };
 		47482CEB915D610034F69CF2 /* TokenStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TokenStoreTests.swift; sourceTree = "<group>"; };
 		5F17F571CA9AF84F15C954A4 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		6017E2ECB7EF8273CA20F89D /* SpotifyTokenEndpoint.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotifyTokenEndpoint.swift; sourceTree = "<group>"; };
 		67FA625651730BA82C36EA55 /* playing-no-item.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "playing-no-item.json"; sourceTree = "<group>"; };
 		7142C4DB7775B61F999887FD /* paused.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = paused.json; sourceTree = "<group>"; };
 		77F73FC07585A48E97AD6471 /* BundleConfigurationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BundleConfigurationTests.swift; sourceTree = "<group>"; };
@@ -51,11 +57,13 @@
 		93FDFDAD3197E719EDCB95DA /* SpotifyErrorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotifyErrorTests.swift; sourceTree = "<group>"; };
 		97CF68E660BA81C8FDEC5384 /* devices.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = devices.json; sourceTree = "<group>"; };
 		9ACB93660EFE06BEC89C902B /* SpotiMenuTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SpotiMenuTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		A1F01B301255C892E4F7EA9C /* AuthServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthServiceTests.swift; sourceTree = "<group>"; };
 		A8EF3AF0AED84AAA7CB3C511 /* playing-track.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "playing-track.json"; sourceTree = "<group>"; };
 		B69F652106F30396D237722E /* playing-episode.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "playing-episode.json"; sourceTree = "<group>"; };
 		C529907D4CE5C5819325FFA5 /* Shared.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Shared.xcconfig; sourceTree = "<group>"; };
 		C6AC9BCCA69D51ED900D724D /* no-device.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "no-device.json"; sourceTree = "<group>"; };
 		D6BC8D7A1D36738C11945E1C /* SpotiMenuApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotiMenuApp.swift; sourceTree = "<group>"; };
+		F7B707C388A065A3A503FD3C /* AuthService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthService.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -80,6 +88,9 @@
 		2B52BB9045D984C92C79F7CF /* Auth */ = {
 			isa = PBXGroup;
 			children = (
+				F7B707C388A065A3A503FD3C /* AuthService.swift */,
+				0F04DD222C56E15D72D166E6 /* CallbackListener.swift */,
+				6017E2ECB7EF8273CA20F89D /* SpotifyTokenEndpoint.swift */,
 				2B5CA44515C2525CEC569AD5 /* TokenStore.swift */,
 			);
 			path = Auth;
@@ -132,6 +143,7 @@
 		E2F44FD323CFCAEAA8D5AD91 /* SpotiMenuTests */ = {
 			isa = PBXGroup;
 			children = (
+				A1F01B301255C892E4F7EA9C /* AuthServiceTests.swift */,
 				77F73FC07585A48E97AD6471 /* BundleConfigurationTests.swift */,
 				8812B9260B36C68E62C43E1B /* Fixtures.swift */,
 				02C19E555FBF34FA21E1825A /* ModelsTests.swift */,
@@ -249,9 +261,12 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				FB0445FA6BC705356FF0D28E /* AuthService.swift in Sources */,
+				F0698EB610CF913A779B439F /* CallbackListener.swift in Sources */,
 				AC1AE8E78B9C47D724563AC7 /* Models.swift in Sources */,
 				964F143F76D515380532AC61 /* SpotiMenuApp.swift in Sources */,
 				E81A2AA53DB203543B0698F2 /* SpotifyError.swift in Sources */,
+				C3B70FD04D6E0B6381843D51 /* SpotifyTokenEndpoint.swift in Sources */,
 				97AB4225BE30F10C0F575C08 /* TokenStore.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -260,6 +275,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				FD9DE5A4860ECB662933F8AE /* AuthServiceTests.swift in Sources */,
 				9E0BBFAC9E5EAA6B9A345BC3 /* BundleConfigurationTests.swift in Sources */,
 				05C65C524FA87B6F5D60F257 /* Fixtures.swift in Sources */,
 				7084E5368338E4A7611B9CE5 /* ModelsTests.swift in Sources */,

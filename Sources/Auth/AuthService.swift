@@ -1,0 +1,360 @@
+import AppKit
+import AuthenticationServices
+import CryptoKit
+import Foundation
+
+// MARK: - PKCE
+
+/// Verifier und der daraus abgeleitete Challenge-Wert (RFC 7636, Methode S256).
+struct PKCEPair: Sendable, Equatable {
+    let verifier: String
+    let challenge: String
+
+    /// 64 Zufallsbytes, base64url ohne Padding -> 86 Zeichen, also innerhalb
+    /// der von RFC 7636 erlaubten Spanne von 43 bis 128 Zeichen.
+    static func generate() -> PKCEPair {
+        var bytes = [UInt8](repeating: 0, count: 64)
+        _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+        let verifier = base64URL(Data(bytes))
+        let challenge = base64URL(Data(SHA256.hash(data: Data(verifier.utf8))))
+        return PKCEPair(verifier: verifier, challenge: challenge)
+    }
+
+    static func base64URL(_ data: Data) -> String {
+        data.base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+    }
+}
+
+// MARK: - Token
+
+/// Ein Access-Token mit seinem Ablaufzeitpunkt und dem zugehoerigen Refresh-Token.
+struct TokenSet: Sendable, Equatable {
+    let accessToken: String
+    let refreshToken: String?
+    let expiresAt: Date
+
+    init(accessToken: String, refreshToken: String?, expiresAt: Date) {
+        self.accessToken = accessToken
+        self.refreshToken = refreshToken
+        self.expiresAt = expiresAt
+    }
+}
+
+/// Fehler der Anmeldung. Jede Meldung ist so formuliert, dass sie unveraendert
+/// im Popover stehen kann.
+enum AuthError: Error, Equatable {
+    /// Der feste Rueckruf-Port ist von einem anderen Programm belegt.
+    case callbackPortUnavailable(UInt16)
+    /// Der `state`-Parameter des Rueckrufs passt nicht zur Anfrage.
+    case stateMismatch
+    /// Der Nutzer hat die Anmeldung abgebrochen.
+    case userCancelled
+    /// Kein Client-ID im Bundle (`SpotifyClientID`), die App ist nicht fertig gebaut.
+    case missingClientID
+    /// Der Rueckruf kam ohne `code`.
+    case missingAuthorizationCode
+    /// Spotify hat die Autorisierung mit diesem Grund abgelehnt.
+    case authorizationFailed(String)
+    /// Der lokale Zuhoerer liess sich nicht starten.
+    case listenerFailed(String)
+    /// Innerhalb des Zeitfensters kam kein Rueckruf.
+    case loginTimedOut
+
+    var message: String {
+        switch self {
+        case .callbackPortUnavailable(let port):
+            return "Port \(port) ist belegt. SpotiMenu braucht genau diesen Port für die Anmeldung. "
+                 + "Bitte das Programm beenden, das ihn hält, und erneut anmelden."
+        case .stateMismatch:
+            return "Die Antwort von Spotify gehört nicht zu dieser Anmeldung. Bitte erneut anmelden."
+        case .userCancelled:
+            return "Anmeldung abgebrochen."
+        case .missingClientID:
+            return "Keine Spotify Client ID im Programm hinterlegt. Bitte mit „make install“ neu bauen."
+        case .missingAuthorizationCode:
+            return "Spotify hat keinen Anmeldecode zurückgegeben. Bitte erneut anmelden."
+        case .authorizationFailed(let grund):
+            return "Spotify hat die Anmeldung abgelehnt: \(grund)"
+        case .listenerFailed(let grund):
+            return "Die Anmeldung konnte lokal nichts empfangen: \(grund)"
+        case .loginTimedOut:
+            return "Keine Antwort von Spotify innerhalb von drei Minuten. Bitte erneut anmelden."
+        }
+    }
+}
+
+/// Fehler des Token-Endpunkts. Die Unterscheidung ist wichtig: nur `rejected`
+/// heisst, dass das Refresh-Token tot ist und verworfen werden darf.
+enum TokenEndpointError: Error, Equatable {
+    /// Spotify hat das Token oder den Code abgelehnt (invalid_grant und Verwandte).
+    case rejected(String)
+    /// Netz- oder Serverproblem. Das Refresh-Token bleibt gueltig.
+    case transport(String)
+}
+
+/// Der Token-Endpunkt hinter einem Protokoll, damit Tests ohne Netz laufen.
+protocol TokenEndpoint: Sendable {
+    func exchange(code: String, verifier: String) async throws -> TokenSet
+    func refresh(refreshToken: String) async throws -> TokenSet
+}
+
+/// Die Naht, an der Aufgabe 6 (HTTP-Client) die Token-Quelle ersetzen kann.
+protocol AccessTokenProviding: Sendable {
+    func validAccessToken() async throws -> String
+    func forceRefresh() async throws
+}
+
+// MARK: - AuthService
+
+/// Anmeldung per Authorization Code mit PKCE und der Lebenszyklus des
+/// Access-Tokens. Der Rueckruf laeuft ueber einen lokalen Zuhoerer auf dem
+/// fest registrierten Port 38402.
+actor AuthService: AccessTokenProviding {
+    static let redirectURI = "http://127.0.0.1:38402/callback"
+    static let callbackPort: UInt16 = 38402
+    static let callbackPath = "/callback"
+    static let scopes = "user-read-playback-state user-modify-playback-state "
+                      + "user-read-currently-playing user-library-read user-library-modify"
+    /// So lange vor Ablauf wird vorausschauend erneuert.
+    static let refreshLeeway: TimeInterval = 60
+    /// So lange wird auf den Rueckruf aus dem Browser gewartet.
+    static let loginTimeout: Duration = .seconds(180)
+
+    private let store: TokenStoring
+    private let endpoint: TokenEndpoint
+    private let clientID: String
+    private var tokenSet: TokenSet?
+    private var callbackListener: CallbackListener?
+    private var refreshInFlight: Task<String, Error>?
+
+    init(
+        store: TokenStoring = KeychainTokenStore(),
+        endpoint: TokenEndpoint? = nil,
+        clientID: String = AuthService.bundleClientID(),
+        current: TokenSet? = nil
+    ) {
+        self.store = store
+        self.clientID = clientID
+        self.endpoint = endpoint ?? SpotifyTokenEndpoint(clientID: clientID, redirectURI: AuthService.redirectURI)
+        self.tokenSet = current
+    }
+
+    /// Die Client ID ist kein Geheimnis und kommt zur Laufzeit aus dem Bundle.
+    static func bundleClientID() -> String {
+        (Bundle.main.object(forInfoDictionaryKey: "SpotifyClientID") as? String) ?? ""
+    }
+
+    // MARK: Autorisierungs-URL
+
+    static func authorizationURL(clientID: String, redirectURI: String, challenge: String, state: String) -> URL {
+        var components = URLComponents(string: "https://accounts.spotify.com/authorize")!
+        components.queryItems = [
+            URLQueryItem(name: "client_id", value: clientID),
+            URLQueryItem(name: "response_type", value: "code"),
+            URLQueryItem(name: "redirect_uri", value: redirectURI),
+            URLQueryItem(name: "code_challenge_method", value: "S256"),
+            URLQueryItem(name: "code_challenge", value: challenge),
+            URLQueryItem(name: "state", value: state),
+            URLQueryItem(name: "scope", value: scopes),
+        ]
+        return components.url!
+    }
+
+    static func randomState() -> String {
+        var bytes = [UInt8](repeating: 0, count: 16)
+        _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+        return PKCEPair.base64URL(Data(bytes))
+    }
+
+    /// Prueft den Rueckruf und liefert den Autorisierungscode.
+    static func authorizationCode(from items: [String: String], expectedState: String) throws -> String {
+        // Der state wird zuerst geprueft: eine fremde Antwort wird gar nicht erst ausgewertet.
+        guard items["state"] == expectedState else { throw AuthError.stateMismatch }
+        if let fehler = items["error"] {
+            throw fehler == "access_denied" ? AuthError.userCancelled : AuthError.authorizationFailed(fehler)
+        }
+        guard let code = items["code"], !code.isEmpty else { throw AuthError.missingAuthorizationCode }
+        return code
+    }
+
+    // MARK: Token-Lebenszyklus
+
+    func validAccessToken() async throws -> String {
+        if let tokenSet, tokenSet.expiresAt.timeIntervalSinceNow > Self.refreshLeeway {
+            return tokenSet.accessToken
+        }
+        return try await refreshNow()
+    }
+
+    func forceRefresh() async throws {
+        _ = try await refreshNow()
+    }
+
+    func logout() throws {
+        tokenSet = nil
+        refreshInFlight = nil
+        try store.clear()
+    }
+
+    /// Buendelt gleichzeitige Anfragen: nur eine Erneuerung laeuft zur Zeit.
+    private func refreshNow() async throws -> String {
+        if let refreshInFlight { return try await refreshInFlight.value }
+        let task = Task { try await self.performRefresh() }
+        refreshInFlight = task
+        defer { refreshInFlight = nil }
+        return try await task.value
+    }
+
+    private func performRefresh() async throws -> String {
+        // Ein Keychain-Fehler wird bewusst durchgereicht: nur ein *fehlendes*
+        // Token heisst "abgemeldet", ein Zugriffsfehler nicht.
+        let stored: String?
+        if let vorhanden = tokenSet?.refreshToken {
+            stored = vorhanden
+        } else {
+            stored = try store.loadRefreshToken()
+        }
+        guard let refreshToken = stored, !refreshToken.isEmpty else {
+            tokenSet = nil
+            throw SpotifyError.notAuthenticated
+        }
+
+        do {
+            let antwort = try await endpoint.refresh(refreshToken: refreshToken)
+            // Spotify rotiert das Refresh-Token meist, aber nicht zwingend.
+            let effektiv = TokenSet(
+                accessToken: antwort.accessToken,
+                refreshToken: antwort.refreshToken ?? refreshToken,
+                expiresAt: antwort.expiresAt
+            )
+            tokenSet = effektiv
+            if let neu = antwort.refreshToken, neu != refreshToken {
+                // Scheitert das Schreiben, bleibt die laufende Sitzung gueltig;
+                // erst der naechste Programmstart merkt davon etwas.
+                try? store.save(refreshToken: neu)
+            }
+            return effektiv.accessToken
+        } catch let fehler as TokenEndpointError {
+            switch fehler {
+            case .rejected:
+                // Nur hier ist das Refresh-Token wirklich tot.
+                tokenSet = nil
+                try? store.clear()
+                throw SpotifyError.notAuthenticated
+            case .transport(let grund):
+                // Netzproblem: Token behalten, sonst erzwingt jedes Funkloch eine Neuanmeldung.
+                throw SpotifyError.transport(grund)
+            }
+        }
+    }
+
+    // MARK: Rueckruf-Zuhoerer
+
+    /// Startet den lokalen Zuhoerer auf dem festen Port. Ist der Port belegt,
+    /// wirft das sofort statt zu haengen.
+    func startCallbackListener() async throws {
+        await stopCallbackListener()
+        let listener = CallbackListener(port: Self.callbackPort, path: Self.callbackPath)
+        try await listener.start()
+        callbackListener = listener
+    }
+
+    func stopCallbackListener() async {
+        callbackListener?.cancel()
+        callbackListener = nil
+    }
+
+    // MARK: Anmeldung (interaktiv, nicht durch Tests abgedeckt)
+
+    func login() async throws {
+        guard !clientID.isEmpty else { throw AuthError.missingClientID }
+        let pkce = PKCEPair.generate()
+        let state = Self.randomState()
+
+        try await startCallbackListener()
+        guard let listener = callbackListener else {
+            throw AuthError.listenerFailed("Zuhörer wurde nicht gestartet")
+        }
+
+        let url = Self.authorizationURL(
+            clientID: clientID, redirectURI: Self.redirectURI, challenge: pkce.challenge, state: state)
+        let browser = await BrowserSession()
+        // Schliesst der Nutzer das Fenster, endet das Warten sofort statt
+        // erst nach drei Minuten.
+        await browser.start(url: url, onCancel: { listener.cancel() })
+
+        do {
+            let items = try await Self.awaitCallback(listener)
+            let code = try Self.authorizationCode(from: items, expectedState: state)
+            let set = try await endpoint.exchange(code: code, verifier: pkce.verifier)
+            tokenSet = set
+            // Beim Anmelden muss ein Keychain-Fehler sichtbar werden: sonst
+            // waere die Sitzung nur bis zum Beenden gueltig.
+            if let refreshToken = set.refreshToken { try store.save(refreshToken: refreshToken) }
+            await browser.cancel()
+            await stopCallbackListener()
+        } catch is CancellationError {
+            await browser.cancel()
+            await stopCallbackListener()
+            throw AuthError.userCancelled
+        } catch {
+            await browser.cancel()
+            await stopCallbackListener()
+            throw error
+        }
+    }
+
+    /// Wartet auf den Rueckruf, aber nicht endlos.
+    private static func awaitCallback(_ listener: CallbackListener) async throws -> [String: String] {
+        try await withThrowingTaskGroup(of: [String: String].self) { group in
+            group.addTask { try await listener.waitForCallback() }
+            group.addTask {
+                try await Task.sleep(for: loginTimeout)
+                throw AuthError.loginTimedOut
+            }
+            defer { group.cancelAll() }
+            guard let ergebnis = try await group.next() else { throw AuthError.loginTimedOut }
+            return ergebnis
+        }
+    }
+}
+
+// MARK: - Browser
+
+/// Haelt die `ASWebAuthenticationSession` am Leben. Die Sitzung dient nur als
+/// Browserfenster: den Rueckruf auf `http://127.0.0.1` kann sie selbst nicht
+/// abfangen (dafuer braeuchte sie ein eigenes Schema), deshalb nimmt ihn der
+/// lokale Zuhoerer entgegen und die Sitzung wird danach geschlossen.
+@MainActor
+final class BrowserSession: NSObject, ASWebAuthenticationPresentationContextProviding {
+    private var session: ASWebAuthenticationSession?
+
+    func start(url: URL, onCancel: @escaping @Sendable () -> Void) {
+        let session = ASWebAuthenticationSession(url: url, callbackURLScheme: "spotimenu") { _, fehler in
+            // Der eigentliche Rueckruf kommt ueber den lokalen Zuhoerer; hier
+            // interessiert nur, ob der Nutzer das Fenster geschlossen hat.
+            if let fehler = fehler as? ASWebAuthenticationSessionError,
+               fehler.code == .canceledLogin {
+                onCancel()
+            }
+        }
+        session.presentationContextProvider = self
+        session.prefersEphemeralWebBrowserSession = false
+        self.session = session
+        session.start()
+    }
+
+    func cancel() {
+        session?.cancel()
+        session = nil
+    }
+
+    nonisolated func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        MainActor.assumeIsolated {
+            NSApplication.shared.keyWindow ?? NSApplication.shared.windows.first ?? NSWindow()
+        }
+    }
+}
