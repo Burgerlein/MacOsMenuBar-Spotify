@@ -13,7 +13,7 @@ Eine kleine macOS-Menüleisten-App, die zeigt, welcher Song gerade läuft — au
 │ │ Cover  │  Palmen aus Plastik 2     │
 │ └────────┘                           │
 │ ━━━━━━━●──────────────────────────── │
-│ 0:24                            3:31 │
+│ 0:24                            3:14 │
 │                                      │
 │    🔀    ⏮    ⏸    ⏭    🔁          │
 │                                      │
