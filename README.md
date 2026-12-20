@@ -3,9 +3,9 @@
 Eine kleine macOS-Menüleisten-App, die zeigt, welcher Song gerade läuft — auch wenn er auf dem Handy, den Kopfhörern oder der Box im Büro spielt. Ein Klick öffnet eine kompakte Steuerung.
 
 <!-- VIDEO -->
-[![SpotiMenu in 20 Sekunden](docs/media/spotimenu-demo-poster.jpg)](docs/media/spotimenu-demo.mp4)
+https://github.com/user-attachments/assets/4fe5a558-32f7-4446-809f-570e14ad42b9
 
-*20 Sekunden, [direkt abspielen](docs/media/spotimenu-demo.mp4).*
+*20 Sekunden. Falls der Player nicht lädt: [Datei im Repo](docs/media/spotimenu-demo.mp4).*
 <!-- /VIDEO -->
 
 ```
