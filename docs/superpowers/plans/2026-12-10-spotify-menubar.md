@@ -40,7 +40,7 @@ Fünf Eingabeklassen, die die Spec voraussetzt, ohne sie auszuformulieren. Für 
 
 ---
 
-## Aufgabe 0: Spike (Wegwerfcode)
+### Task 0: Spike (Wegwerfcode)
 
 **Blockiert alles Weitere.** Nicht TDD, keine Tests, nichts davon wandert in die App. Braucht die Client-ID von Tim.
 
@@ -84,7 +84,7 @@ Fünf Eingabeklassen, die die Spec voraussetzt, ohne sie auszuformulieren. Für 
 
 ---
 
-## Aufgabe 1: Projektgerüst und Installationsweg
+### Task 1: Projektgerüst und Installationsweg
 
 **Files:**
 - Create: `SpotiMenu.xcodeproj`, `Sources/App/SpotiMenuApp.swift`, `Sources/App/Info.plist`, `Makefile`
@@ -121,7 +121,7 @@ Erwartet: PASS
 
 ---
 
-## Aufgabe 2: Datenmodell
+### Task 2: Datenmodell
 
 **Files:**
 - Create: `Sources/Spotify/Models.swift`
@@ -190,7 +190,7 @@ Erwartet: PASS
 
 ---
 
-## Aufgabe 3: Fehlerabbildung und Zustandsweiche
+### Task 3: Fehlerabbildung und Zustandsweiche
 
 **Files:**
 - Create: `Sources/Spotify/SpotifyError.swift`
@@ -226,7 +226,7 @@ Erwartet: PASS
 
 ---
 
-## Aufgabe 4: Keychain
+### Task 4: Keychain
 
 **Files:**
 - Create: `Sources/Auth/TokenStore.swift`
@@ -244,7 +244,7 @@ Erwartet: PASS
 
 ---
 
-## Aufgabe 5: PKCE und Token-Lebenszyklus
+### Task 5: PKCE und Token-Lebenszyklus
 
 **Files:**
 - Create: `Sources/Auth/AuthService.swift`
@@ -316,7 +316,7 @@ Erwartet: PASS
 
 ---
 
-## Aufgabe 6: SpotifyClient
+### Task 6: SpotifyClient
 
 **Files:**
 - Create: `Sources/Spotify/Endpoints.swift`, `Sources/Spotify/SpotifyClient.swift`
@@ -363,7 +363,7 @@ Erwartet: PASS
 
 ---
 
-## Aufgabe 7: PlayerStore
+### Task 7: PlayerStore
 
 **Files:**
 - Create: `Sources/Player/PlayerStore.swift`
@@ -421,7 +421,7 @@ Erwartet: PASS
 
 ---
 
-## Aufgabe 8: PollScheduler
+### Task 8: PollScheduler
 
 **Files:**
 - Create: `Sources/Player/PollScheduler.swift`
@@ -469,7 +469,7 @@ Erwartet: PASS
 
 ---
 
-## Aufgabe 9: Leistenelement
+### Task 9: Leistenelement
 
 **Files:**
 - Create: `Sources/App/MenuBarLabel.swift`, `Sources/Player/ArtworkCache.swift`
@@ -521,7 +521,7 @@ Erwartet: PASS
 
 ---
 
-## Aufgabe 10: Popover — Kopf, Transport, Lautstärke
+### Task 10: Popover — Kopf, Transport, Lautstärke
 
 **Files:**
 - Create: `Sources/App/PopoverView.swift`, `Sources/App/NowPlayingHeader.swift`, `Sources/App/TransportControls.swift`
@@ -564,7 +564,7 @@ Erwartet: PASS
 
 ---
 
-## Aufgabe 11: Gerätezeile
+### Task 11: Gerätezeile
 
 **Files:**
 - Create: `Sources/App/DeviceList.swift`
@@ -599,7 +599,7 @@ Erwartet: PASS
 
 ---
 
-## Aufgabe 12: ⋯-Menü, Autostart, Abmelden
+### Task 12: ⋯-Menü, Autostart, Abmelden
 
 **Files:**
 - Create: `Sources/App/OverflowMenu.swift`
@@ -629,7 +629,7 @@ Erwartet: PASS
 
 ---
 
-## Aufgabe 13: Herz / Bibliothek
+### Task 13: Herz / Bibliothek
 
 **Hängt vom Spike-Ergebnis ab.** Gibt es einen Lese-Pfad, wird das Herz zustandsbehaftet; gibt es keinen, wird es ein zustandsloser Speichern-Knopf.
 
@@ -665,7 +665,7 @@ Erwartet: PASS
 
 ---
 
-## Aufgabe 14: Abnahme
+### Task 14: Abnahme
 
 - [ ] **Schritt 1:** Gesamten Testlauf: `bmtest xcodebuild test -scheme SpotiMenu -destination 'platform=macOS'` — alles grün.
 - [ ] **Schritt 2:** `make install`, App über mehrere Stunden laufen lassen, dabei prüfen: Titelwechsel vom Handy erscheinen, Breite zappelt nicht, kein erneuter Login, Energieverbrauch in der Aktivitätsanzeige unauffällig.

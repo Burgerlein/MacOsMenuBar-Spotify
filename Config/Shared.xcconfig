@@ -1,0 +1,4 @@
+// Gemeinsame Build-Einstellungen. Lokale Signatur-Identitaet kommt aus Local.xcconfig (git-ignoriert, optional).
+CODE_SIGN_STYLE = Automatic
+CODE_SIGN_IDENTITY = -
+#include? "Local.xcconfig"

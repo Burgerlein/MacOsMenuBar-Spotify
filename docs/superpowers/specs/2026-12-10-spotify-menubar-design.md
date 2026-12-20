@@ -129,8 +129,9 @@ relevant:
 `MenuBarExtra` im `.window`-Stil ist exakt das Muster aus den Mockups:
 Leistenelement plus angedocktes Popover. Andockverhalten, Dark Mode, Schließen
 bei Klick daneben, Verhalten bei Notch und vollen Leisten — alles
-Systemverhalten, das nicht gebaut wird. Dazu `ASWebAuthenticationSession` für
-den Login, Keychain für das Refresh-Token, `SMAppService` für den Autostart.
+Systemverhalten, das nicht gebaut wird. Dazu der Login über den Standardbrowser
+(`NSWorkspace.shared.open`, Rückruf über einen `NWListener` auf festem Port;
+`ASWebAuthenticationSession` entfiel, siehe unten), Keychain für das Refresh-Token, `SMAppService` für den Autostart.
 Keine Fremdbibliotheken.
 
 *Kosten:* Ein `.xcodeproj` im Repo, dessen Diffs unschön sind.
@@ -138,8 +139,8 @@ Keine Fremdbibliotheken.
 ### B — SPM-Executable mit AppKit `NSStatusItem`
 
 Kein Xcode-Projekt, alles über `swift build`, saubere Git-Historie. Aber
-`ASWebAuthenticationSession`, dauerhafte Keychain-Berechtigung und
-`SMAppService` setzen alle ein echtes, signiertes App-Bundle voraus. Ein
+dauerhafte Keychain-Berechtigung und
+`SMAppService` setzen beide ein echtes, signiertes App-Bundle voraus. Ein
 Build-Skript müsste das Bundle selbst zusammensetzen und signieren — Aufwand,
 der nichts zum Ergebnis beiträgt. **Verworfen.**
 
@@ -434,3 +435,7 @@ Dem Umsetzenden überlassen:
 - Wie die Gerätezeile aufklappt (eingebettete Liste oder Menü)
 - Ob die Lautstärke bei Geräten ohne Lautstärkeregelung (z. B. manche
   Bluetooth-Boxen) ausgeblendet oder ausgegraut wird
+
+## Korrektur: Login ohne `ASWebAuthenticationSession`
+
+Diese Spezifikation sah ursprünglich `ASWebAuthenticationSession` für den Login vor. Das wurde in Task 5 verworfen: `http://127.0.0.1` hat kein zulässiges `callbackURLScheme`, die Sitzung fing keinen Rückruf ab, bot keine Sitzungsisolation und verlangt einen Presentation Anchor, den eine reine Menüleisten-App nicht hat. Stattdessen öffnet die App den Browser mit `NSWorkspace.shared.open(url)`, und ein `NWListener` auf dem festen Port nimmt den Rückruf entgegen.
